@@ -1,0 +1,368 @@
+"use client"
+
+import { useState } from "react"
+import { AdminSidebar } from "@/components/admin/admin-sidebar"
+import { AdminHeader } from "@/components/admin/admin-header"
+import {
+  ShieldCheck,
+  Search,
+  Filter,
+  Download,
+  Calendar,
+  User,
+  Clock,
+  Laptop,
+  CheckCircle2,
+  AlertTriangle,
+  Info,
+  FileSpreadsheet,
+  Printer,
+  Eye,
+  RefreshCw,
+} from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Badge } from "@/components/ui/badge"
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { MOCK_AUDIT_LOG_ITEMS, type AuditLogItem } from "@/lib/mock-data"
+import { useToast } from "@/hooks/use-toast"
+
+export default function AdminAuditLogPage() {
+  const { toast } = useToast()
+  const [logs, setLogs] = useState<AuditLogItem[]>(MOCK_AUDIT_LOG_ITEMS)
+  const [searchQuery, setSearchQuery] = useState("")
+  const [actionTypeFilter, setActionTypeFilter] = useState<string>("all")
+  const [userFilter, setUserFilter] = useState<string>("all")
+
+  // Inspector Modal State
+  const [selectedLog, setSelectedLog] = useState<AuditLogItem | null>(null)
+
+  const handleExportCSV = () => {
+    toast({
+      title: "Mengekspor Log Audit",
+      description: "Berkas log audit_sukajadi_2026.csv berhasil diunduh.",
+    })
+  }
+
+  const handlePrintLog = () => {
+    toast({
+      title: "Menyiapkan Dokumen Cetak",
+      description: "Format laporan audit persuratan telah dikirim ke antrean printer.",
+    })
+  }
+
+  const filteredLogs = logs.filter((log) => {
+    const matchSearch =
+      log.actionName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      log.user.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      log.targetResource.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      log.details.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      log.ipAddress.includes(searchQuery)
+
+    const matchAction = actionTypeFilter === "all" || log.actionType === actionTypeFilter
+    const matchUser = userFilter === "all" || log.user.includes(userFilter)
+
+    return matchSearch && matchAction && matchUser
+  })
+
+  // Unique users for dropdown
+  const uniqueUsers = Array.from(new Set(logs.map((l) => l.user.split(",")[0])))
+
+  return (
+    <div className="flex min-h-screen bg-background w-full">
+      <div className="hidden lg:block">
+        <AdminSidebar />
+      </div>
+
+      <main className="flex-1 w-full min-w-0 p-3 md:p-4 lg:p-6 lg:ml-64">
+        <AdminHeader
+          title="Log Audit & Rekam Jejak Sistem"
+          description="Pencatatan real-time seluruh interaksi pegawai: pengunggahan, penyuntingan metadata, unduhan berkas rahasia, dan login sistem."
+          badgeText="Audit Trail"
+          actions={
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handlePrintLog}
+                className="h-9 text-xs rounded-xl border-border bg-card gap-1.5"
+              >
+                <Printer className="w-4 h-4 text-muted-foreground" />
+                Cetak Laporan
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleExportCSV}
+                className="h-9 text-xs bg-primary text-primary-foreground hover:bg-primary/90 rounded-xl gap-1.5 shadow-xs"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                Export CSV / Excel
+              </Button>
+            </div>
+          }
+        />
+
+        {/* Filter Bar */}
+        <Card className="border border-border/80 shadow-xs bg-card mb-5">
+          <CardContent className="p-3 sm:p-4 space-y-3">
+            <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari aktivitas, nama pegawai, target dokumen, atau alamat IP..."
+                  className="pl-9 pr-4 h-9 bg-background border-border rounded-xl text-xs sm:text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 shrink-0 sm:w-80">
+                <Select value={actionTypeFilter} onValueChange={setActionTypeFilter}>
+                  <SelectTrigger className="h-9 text-xs rounded-xl bg-background border-border">
+                    <SelectValue placeholder="Tipe Aksi" />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl">
+                    <SelectItem value="all">Semua Aksi</SelectItem>
+                    <SelectItem value="upload">Upload / Unggah</SelectItem>
+                    <SelectItem value="edit">Edit Metadata</SelectItem>
+                    <SelectItem value="download">Unduh Dokumen</SelectItem>
+                    <SelectItem value="delete">Hapus / Trash</SelectItem>
+                    <SelectItem value="restore">Pulihkan / Restore</SelectItem>
+                    <SelectItem value="login">Login / Autentikasi</SelectItem>
+                    <SelectItem value="user_management">Hak Akses Pegawai</SelectItem>
+                  </SelectContent>
+                </Select>
+
+                <Select value={userFilter} onValueChange={setUserFilter}>
+                  <SelectTrigger className="h-9 text-xs rounded-xl bg-background border-border">
+                    <SelectValue placeholder="Pegawai" />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl">
+                    <SelectItem value="all">Semua Pegawai</SelectItem>
+                    {uniqueUsers.map((u) => (
+                      <SelectItem key={u} value={u}>
+                        {u}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-2 border-t border-border/60 text-xs text-muted-foreground">
+              <div>
+                Menampilkan <strong className="text-foreground">{filteredLogs.length}</strong> catatan aktivitas
+              </div>
+              {(searchQuery || actionTypeFilter !== "all" || userFilter !== "all") && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setSearchQuery("")
+                    setActionTypeFilter("all")
+                    setUserFilter("all")
+                  }}
+                  className="h-7 text-xs text-destructive hover:bg-destructive/10 p-1"
+                >
+                  <RefreshCw className="w-3 h-3 mr-1" />
+                  Reset Filter
+                </Button>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Audit Log Table */}
+        <Card className="border border-border/80 shadow-xs bg-card">
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-muted/60 text-muted-foreground border-b border-border">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Waktu & Tanggal</th>
+                    <th className="px-3 py-3 font-semibold">Pegawai & Peran</th>
+                    <th className="px-3 py-3 font-semibold">Jenis Aktivitas</th>
+                    <th className="px-3 py-3 font-semibold">Target Dokumen / Sumber Daya</th>
+                    <th className="px-3 py-3 font-semibold">Alamat IP</th>
+                    <th className="px-3 py-3 font-semibold">Status</th>
+                    <th className="px-4 py-3 font-semibold text-right">Detail</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {filteredLogs.map((log) => (
+                    <tr key={log.id} className="hover:bg-muted/30 transition-colors">
+                      <td className="px-4 py-3 whitespace-nowrap font-mono text-[11px] text-muted-foreground">
+                        {log.timestamp}
+                      </td>
+                      <td className="px-3 py-3">
+                        <div className="font-semibold text-foreground">{log.user}</div>
+                        <div className="text-[10px] text-muted-foreground">{log.role}</div>
+                      </td>
+                      <td className="px-3 py-3">
+                        {log.actionType === "upload" && (
+                          <Badge className="bg-primary/10 text-primary border-primary/20 text-[10px]">
+                            Unggah Arsip
+                          </Badge>
+                        )}
+                        {log.actionType === "edit" && (
+                          <Badge className="bg-blue-500/10 text-blue-700 border-blue-500/20 text-[10px]">
+                            Ubah Data
+                          </Badge>
+                        )}
+                        {log.actionType === "download" && (
+                          <Badge className="bg-indigo-500/10 text-indigo-700 border-indigo-500/20 text-[10px]">
+                            Unduh Berkas
+                          </Badge>
+                        )}
+                        {log.actionType === "delete" && (
+                          <Badge className="bg-destructive/10 text-destructive border-destructive/20 text-[10px]">
+                            Hapus Berkas
+                          </Badge>
+                        )}
+                        {log.actionType === "restore" && (
+                          <Badge className="bg-emerald-500/10 text-emerald-700 border-emerald-500/20 text-[10px]">
+                            Pulihkan Arsip
+                          </Badge>
+                        )}
+                        {log.actionType === "login" && (
+                          <Badge className="bg-secondary text-foreground text-[10px]">
+                            Login Pegawai
+                          </Badge>
+                        )}
+                        {log.actionType === "user_management" && (
+                          <Badge className="bg-purple-500/10 text-purple-700 border-purple-500/20 text-[10px]">
+                            Hak Akses
+                          </Badge>
+                        )}
+                      </td>
+                      <td className="px-3 py-3">
+                        <div className="font-medium text-foreground max-w-xs truncate" title={log.targetResource}>
+                          {log.targetResource}
+                        </div>
+                        <div className="text-[11px] text-muted-foreground line-clamp-1 max-w-xs mt-0.5">
+                          {log.details}
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 font-mono text-[11px] text-muted-foreground">
+                        {log.ipAddress}
+                      </td>
+                      <td className="px-3 py-3">
+                        {log.status === "SUCCESS" && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+                            <CheckCircle2 className="w-3 h-3" />
+                            Sukses
+                          </span>
+                        )}
+                        {log.status === "WARNING" && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded-full">
+                            <AlertTriangle className="w-3 h-3" />
+                            Peringatan
+                          </span>
+                        )}
+                        {log.status === "INFO" && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-600 bg-blue-500/10 px-2 py-0.5 rounded-full">
+                            <Info className="w-3 h-3" />
+                            Info
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="w-7 h-7 hover:bg-secondary rounded-lg"
+                          title="Inspeksi Detail Log"
+                          onClick={() => setSelectedLog(log)}
+                        >
+                          <Eye className="w-3.5 h-3.5 text-muted-foreground" />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Modal: Log Detail Inspector */}
+        <Dialog open={!!selectedLog} onOpenChange={(open) => !open && setSelectedLog(null)}>
+          <DialogContent className="sm:max-w-lg rounded-2xl">
+            <DialogHeader>
+              <DialogTitle className="text-base font-bold flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-primary" />
+                Detail Rekam Jejak Audit Log
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                Informasi forensik aktivitas pengguna dan catatan integritas keamanan data.
+              </DialogDescription>
+            </DialogHeader>
+
+            {selectedLog && (
+              <div className="space-y-3 pt-2 text-xs">
+                <div className="p-3 bg-muted/40 rounded-xl space-y-2 border border-border">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-mono text-muted-foreground">ID: {selectedLog.id}</span>
+                    <span className="font-mono text-[11px] text-muted-foreground">{selectedLog.timestamp}</span>
+                  </div>
+                  <p className="font-bold text-sm text-foreground">{selectedLog.actionName}</p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="p-2.5 bg-muted/20 rounded-xl border border-border">
+                    <span className="text-[10px] text-muted-foreground uppercase font-semibold">Pegawai / Aparatur</span>
+                    <p className="font-bold text-foreground mt-0.5">{selectedLog.user}</p>
+                    <p className="text-muted-foreground text-[11px]">{selectedLog.role}</p>
+                  </div>
+                  <div className="p-2.5 bg-muted/20 rounded-xl border border-border">
+                    <span className="text-[10px] text-muted-foreground uppercase font-semibold">Jaringan / Perangkat</span>
+                    <p className="font-mono font-bold text-foreground mt-0.5">{selectedLog.ipAddress}</p>
+                    <p className="text-muted-foreground text-[11px]">Intranet Kelurahan Sukajadi</p>
+                  </div>
+                </div>
+
+                <div className="p-2.5 bg-muted/20 rounded-xl border border-border space-y-1">
+                  <span className="text-[10px] text-muted-foreground uppercase font-semibold">Target Sumber Daya</span>
+                  <p className="font-medium text-foreground">{selectedLog.targetResource}</p>
+                </div>
+
+                <div className="p-2.5 bg-muted/20 rounded-xl border border-border space-y-1">
+                  <span className="text-[10px] text-muted-foreground uppercase font-semibold">Keterangan / Parameter Payload</span>
+                  <p className="text-foreground leading-relaxed font-mono text-[11px] bg-background p-2 rounded-lg border border-border">
+                    {selectedLog.details}
+                  </p>
+                </div>
+
+                <DialogFooter className="pt-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setSelectedLog(null)}
+                    className="rounded-xl text-xs w-full"
+                  >
+                    Tutup
+                  </Button>
+                </DialogFooter>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
+      </main>
+    </div>
+  )
+}
