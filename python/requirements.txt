@@ -1,0 +1,23 @@
+# Arsip Digital — OCR Microservice Dependencies
+# ================================================
+# Install in a dedicated virtual environment:
+#
+#   python -m venv .venv-ocr
+#   .venv-ocr\Scripts\activate          (Windows)
+#   source .venv-ocr/bin/activate       (Linux/Mac)
+#
+#   pip install -r python/requirements.txt
+#
+# PaddlePaddle (install SEPARATELY — choose ONE based on your hardware):
+#   GPU (CUDA 11.x):  pip install paddlepaddle-gpu==3.0.0
+#   GPU (CUDA 12.x):  pip install paddlepaddle-gpu==3.0.0 -f https://www.paddlepaddle.org.cn/whl/windows/mkl/avx/stable.html
+#   CPU only:         pip install paddlepaddle==3.0.0
+#
+# After PaddlePaddle, install PaddleOCR:
+#   pip install paddleocr==3.7.0
+
+# pip install paddlepaddle-gpu==3.2.0 -i https://www.paddlepaddle.org.cn/packages/stable/cu118/
+# pip install paddleocr==3.7.0 "paddleocr[doc-parser]"
+
+PyMuPDF>=1.24.0
+python-docx>=1.1.0
