@@ -10,6 +10,8 @@ export interface SaveDocumentBody {
   date: string
   fileType?: string
   fileSize?: string
+  fileUrl?: string
+  storagePath?: string
   uploadedBy?: string
   applicantName: string
   applicantNik: string
@@ -70,16 +72,16 @@ export async function POST(req: NextRequest) {
       const result = await client.query(
         `INSERT INTO documents (
           title, "documentNumber", category, year, date,
-          "fileType", "fileSize", "uploadedBy", status,
+          "fileType", "fileSize", "fileUrl", "storagePath", "uploadedBy", status,
           "applicantName", "applicantNik", "rtRw",
           description, tags, "ocrSnippet", "ocrFullText",
           "storageLocation", "ocrConfidence", embedding
         ) VALUES (
           $1, $2, $3, $4, $5,
-          $6, $7, $8, 'archived',
-          $9, $10, $11,
-          $12, $13, $14, $15,
-          $16, $17, CASE WHEN $18::text IS NULL THEN NULL ELSE $18::vector END
+          $6, $7, $8, $9, $10, 'archived',
+          $11, $12, $13,
+          $14, $15, $16, $17,
+          $18, $19, CASE WHEN $20::text IS NULL THEN NULL ELSE $20::vector END
         ) RETURNING id, "createdAt"`,
         [
           body.title,
@@ -89,6 +91,8 @@ export async function POST(req: NextRequest) {
           body.date ?? "",
           body.fileType ?? "PDF",
           body.fileSize ?? "",
+          body.fileUrl ?? null,
+          body.storagePath ?? null,
           body.uploadedBy ?? "system",
           body.applicantName,
           body.applicantNik ?? "",
@@ -126,6 +130,9 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url)
     const category = searchParams.get("category")
     const year = searchParams.get("year")
+    const status = searchParams.get("status")
+    const search = searchParams.get("search")
+    const uploadedBy = searchParams.get("uploadedBy")
     const limit = Math.min(parseInt(searchParams.get("limit") ?? "50", 10), 200)
     const offset = parseInt(searchParams.get("offset") ?? "0", 10)
 
@@ -143,6 +150,23 @@ export async function GET(req: NextRequest) {
       params.push(parseInt(year, 10))
       paramIdx++
     }
+    if (status) {
+      conditions.push(`status = $${paramIdx}`)
+      params.push(status)
+      paramIdx++
+    }
+    if (uploadedBy) {
+      conditions.push(`"uploadedBy" = $${paramIdx}`)
+      params.push(uploadedBy)
+      paramIdx++
+    }
+    if (search) {
+      conditions.push(
+        `(title ILIKE $${paramIdx} OR "documentNumber" ILIKE $${paramIdx} OR "applicantName" ILIKE $${paramIdx} OR "applicantNik" ILIKE $${paramIdx})`
+      )
+      params.push(`%${search}%`)
+      paramIdx++
+    }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : ""
 
@@ -152,10 +176,10 @@ export async function GET(req: NextRequest) {
     try {
       const result = await client.query(
         `SELECT id, title, "documentNumber", category, year, date,
-                "fileType", "fileSize", "uploadedBy", status,
+                "fileType", "fileSize", "fileUrl", "storagePath", "uploadedBy", status,
                 "applicantName", "applicantNik", "rtRw",
-                description, tags, "ocrSnippet", "storageLocation",
-                "ocrConfidence", "createdAt"
+                "verifiedBy", version, description, tags, "ocrSnippet",
+                "storageLocation", "ocrConfidence", "createdAt", "updatedAt"
          FROM documents
          ${whereClause}
          ORDER BY "createdAt" DESC

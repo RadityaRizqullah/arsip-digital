@@ -30,7 +30,7 @@ import {
   X,
 } from "lucide-react"
 import Link from "next/link"
-import { ARCHIVE_CATEGORIES } from "@/lib/mock-data"
+import { ARCHIVE_CATEGORIES } from "@/lib/document-types"
 
 type UploadStep = 1 | 2 | 3 | 4 | 5
 
@@ -79,12 +79,16 @@ export function UploadWorkflow() {
   }
 
   const handleFileSelect = (file: File) => {
-    const ext = file.name.split(".").pop()?.toUpperCase() ?? "PDF"
-    const knownTypes = ["PDF", "DOCX", "XLSX", "XLS", "JPG", "JPEG", "PNG"]
+    const ext = file.name.split(".").pop()?.toUpperCase() ?? ""
+    const knownTypes = ["PDF", "JPG", "JPEG", "PNG"]
+    if (!knownTypes.includes(ext) || file.size > 20 * 1024 * 1024) {
+      setSaveError("Gunakan file PDF, JPG, atau PNG dengan ukuran maksimal 20MB.")
+      return
+    }
     setUploadedFile({
       name: file.name,
       size: formatFileSize(file.size),
-      type: knownTypes.includes(ext) ? ext : "PDF",
+      type: ext === "JPEG" ? "JPG" : ext,
       rawFile: file,
     })
     setMetadata({ ...EMPTY_METADATA })
@@ -191,9 +195,26 @@ export function UploadWorkflow() {
   }
 
   const handleSaveDocument = async () => {
+    if (!uploadedFile?.rawFile) {
+      setSaveError("Pilih file dokumen terlebih dahulu.")
+      return
+    }
+    if (!metadata.title.trim() || !metadata.applicantName.trim() || !metadata.category || !metadata.year.trim()) {
+      setSaveError("Judul, nama pemohon, kategori, dan tahun wajib diisi.")
+      return
+    }
+
     setSaveLoading(true)
     setSaveError(null)
     try {
+      const formData = new FormData()
+      formData.append("file", uploadedFile.rawFile)
+      const uploadRes = await fetch("/api/upload", { method: "POST", body: formData })
+      const uploadData = await uploadRes.json()
+      if (!uploadRes.ok || !uploadData.success) {
+        throw new Error(uploadData.error ?? "Gagal menyimpan file")
+      }
+
       const res = await fetch("/api/documents", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -203,8 +224,10 @@ export function UploadWorkflow() {
           category: metadata.category,
           year: metadata.year,
           date: metadata.date,
-          fileType: uploadedFile?.type ?? "PDF",
-          fileSize: uploadedFile?.size ?? "",
+          fileType: uploadData.fileType,
+          fileSize: uploadData.fileSize,
+          fileUrl: `/api/files/${encodeURIComponent(uploadData.filename)}`,
+          storagePath: uploadData.filename,
           uploadedBy: "sistem",
           applicantName: metadata.applicantName,
           applicantNik: metadata.applicantNik,
@@ -219,7 +242,7 @@ export function UploadWorkflow() {
       })
       const data = await res.json()
       if (!res.ok || !data.success) {
-        throw new Error(data.error ?? "Failed to save document")
+        throw new Error(data.error ?? "Gagal menyimpan metadata dokumen")
       }
       setSavedDocId(data.id)
       setCurrentStep(5)
@@ -330,7 +353,7 @@ export function UploadWorkflow() {
               ref={fileInputRef}
               type="file"
               className="hidden"
-              accept=".pdf,.docx,.xlsx,.xls,.jpg,.jpeg,.png"
+              accept=".pdf,.jpg,.jpeg,.png"
               onChange={(e) => {
                 const file = e.target.files?.[0]
                 if (file) handleFileSelect(file)
