@@ -1,37 +1,43 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Switch } from "@/components/ui/switch"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Badge } from "@/components/ui/badge"
-import { USER_PROFILE } from "@/lib/mock-data"
+import { useToast } from "@/hooks/use-toast"
 import {
   UserCircle,
   KeyRound,
   ShieldCheck,
-  Bell,
   CheckCircle2,
-  Building,
-  Mail,
-  Phone,
   Camera,
-  Check,
 } from "lucide-react"
 
+interface UserProfile {
+  id: string
+  name: string
+  nip: string
+  role: string
+  department: string
+  email: string
+  phone: string
+}
+
 export function ProfileContent() {
+  const { toast } = useToast()
+  const [profile, setProfile] = useState<UserProfile | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+
   const [profileForm, setProfileForm] = useState({
-    name: USER_PROFILE.name,
-    nip: USER_PROFILE.nip,
-    role: USER_PROFILE.role,
-    department: USER_PROFILE.department,
-    office: USER_PROFILE.office,
-    email: USER_PROFILE.email,
-    phone: USER_PROFILE.phone,
+    name: "",
+    nip: "",
+    department: "",
+    email: "",
+    phone: "",
   })
 
   const [passwordForm, setPasswordForm] = useState({
@@ -41,20 +47,93 @@ export function ProfileContent() {
   })
 
   const [savedSuccess, setSavedSuccess] = useState(false)
+  const [savedError, setSavedError] = useState<string | null>(null)
   const [passwordSuccess, setPasswordSuccess] = useState(false)
+  const [passwordError, setPasswordError] = useState<string | null>(null)
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  useEffect(() => {
+    fetch("/api/profile")
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.success) {
+          const u = data.user
+          setProfile(u)
+          setProfileForm({
+            name: u.name || "",
+            nip: u.nip || "",
+            department: u.department || "",
+            email: u.email || "",
+            phone: u.phone || "",
+          })
+        } else {
+          toast({ variant: "destructive", title: "Gagal memuat profil", description: data.error || "Terjadi kesalahan." })
+        }
+      })
+      .catch(() => {
+        toast({ variant: "destructive", title: "Gagal memuat profil", description: "Tidak dapat terhubung ke server." })
+      })
+      .finally(() => setIsLoading(false))
+  }, [])
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
-    setSavedSuccess(true)
-    setTimeout(() => setSavedSuccess(false), 3000)
+    setSavedError(null)
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: profileForm.name,
+          nip: profileForm.nip,
+          email: profileForm.email,
+          phone: profileForm.phone,
+          department: profileForm.department,
+        }),
+      })
+      const data = await res.json()
+      if (data.success) {
+        setProfile((prev) => (prev ? { ...prev, ...profileForm } : prev))
+        setSavedSuccess(true)
+        setTimeout(() => setSavedSuccess(false), 3000)
+      } else {
+        setSavedError(data.error || "Terjadi kesalahan.")
+      }
+    } catch {
+      setSavedError("Tidak dapat terhubung ke server.")
+    }
   }
 
-  const handleSavePassword = (e: React.FormEvent) => {
+  const handleSavePassword = async (e: React.FormEvent) => {
     e.preventDefault()
-    setPasswordSuccess(true)
-    setPasswordForm({ current: "", newPass: "", confirmPass: "" })
-    setTimeout(() => setPasswordSuccess(false), 3000)
+    setPasswordError(null)
+    if (passwordForm.newPass !== passwordForm.confirmPass) {
+      setPasswordError("Kata sandi baru dan konfirmasi tidak cocok.")
+      return
+    }
+    try {
+      const res = await fetch("/api/profile/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword: passwordForm.current,
+          newPassword: passwordForm.newPass,
+        }),
+      })
+      const data = await res.json()
+      if (data.success) {
+        setPasswordSuccess(true)
+        setPasswordForm({ current: "", newPass: "", confirmPass: "" })
+        setTimeout(() => setPasswordSuccess(false), 3000)
+      } else {
+        setPasswordError(data.error || "Terjadi kesalahan.")
+      }
+    } catch {
+      setPasswordError("Tidak dapat terhubung ke server.")
+    }
   }
+
+  const displayRole = profile?.role === "admin" ? "Admin" : "ASN"
+  const nameInitials = profile?.name?.slice(0, 2).toUpperCase() ?? "?"
 
   return (
     <div className="space-y-6 w-full">
@@ -63,8 +142,8 @@ export function ProfileContent() {
         <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4">
           <div className="relative group">
             <Avatar className="w-20 h-20 border-2 border-primary/20 shadow-md">
-              <AvatarImage src="/professional-avatar.jpg" alt={profileForm.name} />
-              <AvatarFallback className="bg-primary/10 text-primary text-xl font-bold">BS</AvatarFallback>
+              <AvatarImage src="/professional-avatar.jpg" alt={profile?.name ?? ""} />
+              <AvatarFallback className="bg-primary/10 text-primary text-xl font-bold">{nameInitials}</AvatarFallback>
             </Avatar>
             <div className="absolute bottom-0 right-0 p-1.5 rounded-full bg-primary text-primary-foreground shadow-sm cursor-pointer hover:scale-110 transition-transform">
               <Camera className="w-3.5 h-3.5" />
@@ -73,24 +152,25 @@ export function ProfileContent() {
 
           <div className="text-center sm:text-left flex-1 space-y-1">
             <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-              <h2 className="text-xl font-bold text-foreground">{profileForm.name}</h2>
+              <h2 className="text-xl font-bold text-foreground">
+                {isLoading ? "Memuat..." : profile?.name}
+              </h2>
               <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 text-xs w-fit mx-auto sm:mx-0">
                 <ShieldCheck className="w-3.5 h-3.5 mr-1" />
                 Petugas Terverifikasi
               </Badge>
             </div>
-            <p className="text-xs font-mono text-muted-foreground">NIP: {profileForm.nip}</p>
+            <p className="text-xs font-mono text-muted-foreground">NIP: {profile?.nip ?? "-"}</p>
             <p className="text-xs text-foreground font-medium">
-              {profileForm.role} • {profileForm.department}
+              {displayRole}{profile?.department ? ` • ${profile.department}` : ""}
             </p>
-            <p className="text-[11px] text-muted-foreground">{profileForm.office}</p>
           </div>
         </div>
       </Card>
 
-      {/* Tabs for Edit Profile, Change Password, Notification Settings */}
+      {/* Tabs for Edit Profile and Change Password */}
       <Tabs defaultValue="profile" className="w-full">
-        <TabsList className="grid grid-cols-3 h-11 rounded-2xl bg-muted/70 p-1 max-w-md">
+        <TabsList className="grid grid-cols-2 h-11 rounded-2xl bg-muted/70 p-1 max-w-md">
           <TabsTrigger value="profile" className="rounded-xl text-xs font-semibold gap-1.5">
             <UserCircle className="w-3.5 h-3.5" />
             Edit Profil
@@ -98,10 +178,6 @@ export function ProfileContent() {
           <TabsTrigger value="security" className="rounded-xl text-xs font-semibold gap-1.5">
             <KeyRound className="w-3.5 h-3.5" />
             Ubah Password
-          </TabsTrigger>
-          <TabsTrigger value="notifications" className="rounded-xl text-xs font-semibold gap-1.5">
-            <Bell className="w-3.5 h-3.5" />
-            Preferensi
           </TabsTrigger>
         </TabsList>
 
@@ -131,16 +207,6 @@ export function ProfileContent() {
                     value={profileForm.nip}
                     onChange={(e) => setProfileForm({ ...profileForm, nip: e.target.value })}
                     className="rounded-xl font-mono text-xs sm:text-sm"
-                    required
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Jabatan Kedinasan</Label>
-                  <Input
-                    value={profileForm.role}
-                    onChange={(e) => setProfileForm({ ...profileForm, role: e.target.value })}
-                    className="rounded-xl text-xs sm:text-sm"
                     required
                   />
                 </div>
@@ -183,6 +249,8 @@ export function ProfileContent() {
                     <CheckCircle2 className="w-4 h-4" />
                     Perubahan profil berhasil disimpan!
                   </span>
+                ) : savedError ? (
+                  <span className="text-xs text-destructive font-semibold">{savedError}</span>
                 ) : (
                   <span className="text-xs text-muted-foreground">Data disinkronisasi ke server kelurahan</span>
                 )}
@@ -247,48 +315,15 @@ export function ProfileContent() {
                     Kata sandi berhasil diperbarui!
                   </p>
                 )}
+                {passwordError && (
+                  <p className="text-xs text-destructive font-semibold mb-3">{passwordError}</p>
+                )}
 
                 <Button type="submit" className="rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-bold">
                   Perbarui Kata Sandi
                 </Button>
               </div>
             </form>
-          </Card>
-        </TabsContent>
-
-        {/* TAB 3: PREFERENSI NOTIFIKASI */}
-        <TabsContent value="notifications" className="mt-4">
-          <Card className="p-6 rounded-2xl border border-border/80 shadow-sm space-y-5">
-            <div className="pb-3 border-b border-border/70">
-              <h3 className="text-base font-bold text-foreground">Preferensi Notifikasi & Arsip</h3>
-              <p className="text-xs text-muted-foreground">Kelola pemberitahuan alur OCR dan validasi dokumen.</p>
-            </div>
-
-            <div className="space-y-4">
-              <div className="flex items-center justify-between p-3 rounded-xl bg-muted/40 border border-border/60">
-                <div>
-                  <p className="text-xs font-bold text-foreground">Notifikasi Hasil OCR AI Selesai</p>
-                  <p className="text-[11px] text-muted-foreground">Kirim pemberitahuan saat berkas selesai diekstrak otomatis</p>
-                </div>
-                <Switch defaultChecked />
-              </div>
-
-              <div className="flex items-center justify-between p-3 rounded-xl bg-muted/40 border border-border/60">
-                <div>
-                  <p className="text-xs font-bold text-foreground">Peringatan Dokumen Perlu Review</p>
-                  <p className="text-[11px] text-muted-foreground">Pemberitahuan berkas yang butuh konfirmasi petugas</p>
-                </div>
-                <Switch defaultChecked />
-              </div>
-
-              <div className="flex items-center justify-between p-3 rounded-xl bg-muted/40 border border-border/60">
-                <div>
-                  <p className="text-xs font-bold text-foreground">Laporan Rekapitulasi Mingguan</p>
-                  <p className="text-[11px] text-muted-foreground">Email ringkasan berkas masuk setiap hari Senin</p>
-                </div>
-                <Switch defaultChecked />
-              </div>
-            </div>
           </Card>
         </TabsContent>
       </Tabs>

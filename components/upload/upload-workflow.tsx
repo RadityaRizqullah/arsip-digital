@@ -1,6 +1,7 @@
-"use client"
+﻿"use client"
 
-import { useState, useRef, useCallback } from "react"
+import { useState, useRef, useCallback, useEffect } from "react"
+import { ScanDialog, type ScanResult } from "@/components/upload/scan-dialog"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -28,9 +29,10 @@ import {
   ShieldCheck,
   Loader2,
   X,
+  Camera,
 } from "lucide-react"
 import Link from "next/link"
-import { ARCHIVE_CATEGORIES } from "@/lib/document-types"
+// ARCHIVE_CATEGORIES removed â€“ categories are now fetched from the API
 
 type UploadStep = 1 | 2 | 3 | 4 | 5
 
@@ -38,6 +40,7 @@ const EMPTY_METADATA = {
   title: "",
   documentNumber: "",
   category: "",
+  classificationCode: "",
   year: new Date().getFullYear().toString(),
   date: "",
   applicantName: "",
@@ -55,9 +58,17 @@ export function UploadWorkflow() {
     size: string
     type: string
     rawFile?: File
+    scanned?: boolean          // true when coming from the camera scanner
+    scanFileUrl?: string       // pre-saved URL from scan pipeline
+    scanStoragePath?: string
+    scanFileType?: string
+    scanFileSizeKb?: number
   } | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  // Camera scan dialog
+  const [scanDialogOpen, setScanDialogOpen] = useState(false)
 
   const [ocrProgress, setOcrProgress] = useState(0)
   const [ocrText, setOcrText] = useState("")
@@ -71,6 +82,130 @@ export function UploadWorkflow() {
   const [saveLoading, setSaveLoading] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [savedDocId, setSavedDocId] = useState<string | null>(null)
+  const [aiSuggestEnabled, setAiSuggestEnabled] = useState(true)
+
+  // ── Camera scan completion handler ──────────────────────────────────────
+  // Called by ScanDialog once the image has been cropped and OCR'd.
+  // We pre-populate the OCR state and jump straight to step 3 (AI suggest).
+  const pendingScanAiRef = useRef<string | null>(null)
+
+  const handleScanComplete = useCallback((result: ScanResult) => {
+    setScanDialogOpen(false)
+
+    // Represent the scanned document as an "uploaded file" (no rawFile —
+    // the Python service already saved it to /uploads).
+    setUploadedFile({
+      name: result.filename,
+      size: `${result.fileSizeKb} KB`,
+      type: result.fileType ?? "PNG",
+      scanned: true,
+      scanFileUrl: result.fileUrl,
+      scanStoragePath: result.storagePath,
+      scanFileType: result.fileType,
+      scanFileSizeKb: result.fileSizeKb,
+    })
+
+    // Populate OCR state (same structure as runOcrAndProceed)
+    setOcrText(result.text ?? "")
+    setOcrEngine(result.ocr_engine ?? "paddleocr")
+    setOcrError(null)
+    setOcrProgress(100)
+    setMetadata({ ...EMPTY_METADATA })
+    setAiLoading(false)
+    setAiError(null)
+    setSavedDocId(null)
+    setSaveError(null)
+
+    // Jump to step 3 (AI suggest) or step 4 directly if AI suggest is disabled
+    if (aiSuggestEnabled) {
+      setCurrentStep(3)
+      // Schedule AI suggestion trigger after state settles
+      if (result.text?.trim()) {
+        pendingScanAiRef.current = result.text
+      }
+    } else {
+      setCurrentStep(4)
+    }
+  }, [aiSuggestEnabled])
+
+  // Fire AI suggestion once step 3 is active after a scan
+  useEffect(() => {
+    if (currentStep === 3 && pendingScanAiRef.current) {
+      const text = pendingScanAiRef.current
+      pendingScanAiRef.current = null
+      // fetchAiSuggestions is called directly — defined later in same scope
+      ;(async () => {
+        setAiLoading(true)
+        setAiError(null)
+        try {
+          const res = await fetch("/api/ai-suggest", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ocrText: text }),
+          })
+          const data = await res.json()
+          if (!res.ok || !data.success) throw new Error(data.error ?? "AI suggestion failed")
+          setMetadata((prev) => ({
+            ...prev,
+            title: data.metadata.title ?? "",
+            documentNumber: data.metadata.documentNumber ?? "",
+            classificationCode: "",
+            year: data.metadata.year ?? new Date().getFullYear().toString(),
+            date: data.metadata.date ?? "",
+            applicantName: data.metadata.applicantName ?? "",
+            applicantNik: data.metadata.applicantNik ?? "",
+            rtRw: data.metadata.rtRw ?? "",
+            description: data.metadata.description ?? "",
+            storageLocation: data.metadata.storageLocation ?? "",
+            tags: data.metadata.tags ?? "",
+          }))
+        } catch (err) {
+          setAiError(err instanceof Error ? err.message : String(err))
+        } finally {
+          setAiLoading(false)
+        }
+      })()
+    }
+  }, [currentStep])
+
+  // Categories from admin panel
+  const [availableCategories, setAvailableCategories] = useState<
+    { id: string; code: string; name: string; classificationCodes: { id: string; code: string }[] }[]
+  >([])
+  useEffect(() => {
+    fetch("/api/categories")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success) {
+          setAvailableCategories(
+            (d.categories as any[])
+              .filter((c) => c.active)
+              .map((c) => ({
+                id: c.id,
+                code: c.code,
+                name: c.name,
+                classificationCodes: (c.classificationCodes ?? []).map((cc: any) => ({
+                  id: cc.id,
+                  code: cc.code,
+                })),
+              }))
+          )
+        }
+      })
+      .catch(() => {})
+  }, [])
+
+  // Fetch AI Suggest setting
+  useEffect(() => {
+    fetch("/api/settings")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success) {
+          setAiSuggestEnabled(d.settings?.ai_suggest_enabled !== "false")
+        }
+      })
+      .catch(() => {})
+  }, [])
 
   const formatFileSize = (bytes: number): string => {
     if (bytes < 1024) return `${bytes} B`
@@ -146,8 +281,12 @@ export function UploadWorkflow() {
       setOcrError(msg)
       setOcrProgress(100)
       setTimeout(() => {
-        setCurrentStep(3)
-        if (extractedText) fetchAiSuggestions(extractedText)
+        if (aiSuggestEnabled) {
+          setCurrentStep(3)
+          if (extractedText) fetchAiSuggestions(extractedText)
+        } else {
+          setCurrentStep(4)
+        }
       }, 400)
       return
     }
@@ -155,8 +294,12 @@ export function UploadWorkflow() {
     setOcrText(extractedText)
     setOcrProgress(100)
     setTimeout(() => {
-      setCurrentStep(3)
-      fetchAiSuggestions(extractedText)
+      if (aiSuggestEnabled) {
+        setCurrentStep(3)
+        fetchAiSuggestions(extractedText)
+      } else {
+        setCurrentStep(4)
+      }
     }, 400)
   }
 
@@ -173,10 +316,12 @@ export function UploadWorkflow() {
       if (!res.ok || !data.success) {
         throw new Error(data.error ?? "AI suggestion failed")
       }
-      setMetadata({
+      setMetadata((prev) => ({
+        ...prev,
         title: data.metadata.title ?? "",
         documentNumber: data.metadata.documentNumber ?? "",
-        category: data.metadata.category ?? "",
+        // category intentionally not set â€” user must pick from /admin/categories
+        classificationCode: "",
         year: data.metadata.year ?? new Date().getFullYear().toString(),
         date: data.metadata.date ?? "",
         applicantName: data.metadata.applicantName ?? "",
@@ -185,7 +330,7 @@ export function UploadWorkflow() {
         description: data.metadata.description ?? "",
         storageLocation: data.metadata.storageLocation ?? "",
         tags: data.metadata.tags ?? "",
-      })
+      }))
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       setAiError(msg)
@@ -195,7 +340,8 @@ export function UploadWorkflow() {
   }
 
   const handleSaveDocument = async () => {
-    if (!uploadedFile?.rawFile) {
+    // Allow both a regular uploaded file and a scanned file (no rawFile for scanned)
+    if (!uploadedFile) {
       setSaveError("Pilih file dokumen terlebih dahulu.")
       return
     }
@@ -207,12 +353,59 @@ export function UploadWorkflow() {
     setSaveLoading(true)
     setSaveError(null)
     try {
-      const formData = new FormData()
-      formData.append("file", uploadedFile.rawFile)
-      const uploadRes = await fetch("/api/upload", { method: "POST", body: formData })
-      const uploadData = await uploadRes.json()
-      if (!uploadRes.ok || !uploadData.success) {
-        throw new Error(uploadData.error ?? "Gagal menyimpan file")
+      // For scanned documents the file was already saved to /uploads by the
+      // scan-process API route. Skip the /api/upload step.
+      let fileType: string
+      let fileSize: string
+      let fileUrl: string
+      let storagePath: string
+
+      if (uploadedFile.scanned) {
+        fileType = uploadedFile.scanFileType ?? "PNG"
+        fileSize = `${uploadedFile.scanFileSizeKb ?? 0} KB`
+        fileUrl = uploadedFile.scanFileUrl ?? ""
+        storagePath = uploadedFile.scanStoragePath ?? uploadedFile.name
+      } else {
+        if (!uploadedFile.rawFile) {
+          setSaveError("Pilih file dokumen terlebih dahulu.")
+          setSaveLoading(false)
+          return
+        }
+        const formData = new FormData()
+        formData.append("file", uploadedFile.rawFile)
+        const uploadRes = await fetch("/api/upload", { method: "POST", body: formData })
+        const uploadData = await uploadRes.json()
+        if (!uploadRes.ok || !uploadData.success) {
+          throw new Error(uploadData.error ?? "Gagal menyimpan file")
+        }
+        fileType = uploadData.fileType
+        fileSize = uploadData.fileSize
+        fileUrl = `/api/files/${encodeURIComponent(uploadData.filename)}`
+        storagePath = uploadData.filename
+      }
+
+      // Determine thumbnail URL:
+      //  - Images (JPG/PNG): the file itself is the thumbnail.
+      //  - PDFs: generate a JPEG thumbnail via the Python service (non-critical).
+      let thumbnailUrl: string | null = null
+      const _ft = (fileType ?? "").toUpperCase()
+      if (["JPG", "JPEG", "PNG"].includes(_ft)) {
+        thumbnailUrl = fileUrl
+      } else if (_ft === "PDF" && !uploadedFile.scanned) {
+        // storagePath is the filename inside uploads/ for regular uploads
+        try {
+          const thumbRes = await fetch("/api/thumbnail", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ storagePath }),
+          })
+          if (thumbRes.ok) {
+            const thumbData = await thumbRes.json()
+            if (thumbData.success) thumbnailUrl = thumbData.thumbnailUrl as string
+          }
+        } catch {
+          // Thumbnail generation is non-critical; continue the upload without it
+        }
       }
 
       const res = await fetch("/api/documents", {
@@ -222,12 +415,14 @@ export function UploadWorkflow() {
           title: metadata.title,
           documentNumber: metadata.documentNumber,
           category: metadata.category,
+          classificationCode: metadata.classificationCode,
           year: metadata.year,
           date: metadata.date,
-          fileType: uploadData.fileType,
-          fileSize: uploadData.fileSize,
-          fileUrl: `/api/files/${encodeURIComponent(uploadData.filename)}`,
-          storagePath: uploadData.filename,
+          fileType,
+          fileSize,
+          fileUrl,
+          storagePath,
+          thumbnailUrl,
           uploadedBy: "sistem",
           applicantName: metadata.applicantName,
           applicantNik: metadata.applicantNik,
@@ -267,6 +462,7 @@ export function UploadWorkflow() {
     setSaveLoading(false)
     setSaveError(null)
     setSavedDocId(null)
+    setScanDialogOpen(false)
   }
 
   const stepsHeader = [
@@ -286,6 +482,7 @@ export function UploadWorkflow() {
             const Icon = step.icon
             const isCompleted = currentStep > step.num
             const isCurrent = currentStep === step.num
+            const isSkipped = step.num === 3 && !aiSuggestEnabled && currentStep > 3
 
             return (
               <div key={step.num} className="flex items-center gap-2 shrink-0">
@@ -293,6 +490,8 @@ export function UploadWorkflow() {
                   className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all duration-300 ${
                     isCurrent
                       ? "bg-primary text-primary-foreground shadow-sm shadow-primary/30"
+                      : isSkipped
+                      ? "bg-muted/60 text-muted-foreground/50 line-through"
                       : isCompleted
                       ? "bg-emerald-500/10 text-emerald-600"
                       : "bg-muted text-muted-foreground"
@@ -302,6 +501,8 @@ export function UploadWorkflow() {
                     className={`w-5 h-5 rounded-lg flex items-center justify-center text-[11px] font-bold ${
                       isCurrent
                         ? "bg-primary-foreground/20 text-primary-foreground"
+                        : isSkipped
+                        ? "bg-muted-foreground/10 text-muted-foreground/40"
                         : isCompleted
                         ? "bg-emerald-600 text-white"
                         : "bg-muted-foreground/20 text-muted-foreground"
@@ -361,16 +562,16 @@ export function UploadWorkflow() {
             />
             {uploadedFile ? (
               <div className="space-y-2">
-                <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center mx-auto">
-                  <FileText className="w-6 h-6" />
+                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center mx-auto ${uploadedFile.scanned ? "bg-primary/10 text-primary" : "bg-emerald-500/10 text-emerald-600"}`}>
+                  {uploadedFile.scanned ? <Camera className="w-6 h-6" /> : <FileText className="w-6 h-6" />}
                 </div>
                 <p className="text-sm font-semibold text-foreground">{uploadedFile.name}</p>
                 <p className="text-xs text-muted-foreground">
                   {uploadedFile.size} · {uploadedFile.type}
                 </p>
-                <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 text-[10px]">
+                <Badge className={`${uploadedFile.scanned ? "bg-primary/10 text-primary border-primary/20" : "bg-emerald-500/10 text-emerald-600 border-emerald-500/20"} text-[10px]`}>
                   <Check className="w-3 h-3 mr-1" />
-                  Siap diproses
+                  {uploadedFile.scanned ? "Hasil Scan Kamera" : "Siap diproses"}
                 </Badge>
               </div>
             ) : (
@@ -383,7 +584,7 @@ export function UploadWorkflow() {
                     Seret & lepas berkas di sini
                   </p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    atau klik untuk memilih · PDF, DOCX, XLSX, JPG, PNG · Maks. 30 MB
+                    atau klik untuk memilih Â· PDF, DOCX, XLSX, JPG, PNG Â· Maks. 30 MB
                   </p>
                 </div>
               </div>
@@ -402,25 +603,41 @@ export function UploadWorkflow() {
                 Ganti Berkas
               </Button>
               <Button
-                onClick={runOcrAndProceed}
+                onClick={uploadedFile?.scanned ? () => setCurrentStep(3) : runOcrAndProceed}
                 className="rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-bold gap-1.5"
               >
                 <ScanLine className="w-3.5 h-3.5" />
-                Mulai Scanning OCR
+                {uploadedFile?.scanned ? "Lanjut ke AI →" : "Mulai Scanning OCR"}
                 <ArrowRight className="w-3.5 h-3.5" />
               </Button>
             </div>
           )}
 
           {!uploadedFile && (
-            <div className="flex justify-center pt-2">
-              <Button
-                onClick={() => fileInputRef.current?.click()}
-                className="rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-bold gap-1.5"
-              >
-                <UploadCloud className="w-3.5 h-3.5" />
-                Pilih Berkas
-              </Button>
+            <div className="flex flex-col items-center gap-3 pt-2">
+              <div className="flex items-center gap-2">
+                <Button
+                  onClick={() => fileInputRef.current?.click()}
+                  className="rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-bold gap-1.5"
+                >
+                  <UploadCloud className="w-3.5 h-3.5" />
+                  Pilih Berkas
+                </Button>
+
+                <span className="text-xs text-muted-foreground">atau</span>
+
+                <Button
+                  variant="outline"
+                  onClick={() => setScanDialogOpen(true)}
+                  className="rounded-xl text-xs font-bold gap-1.5 border-primary/40 text-primary hover:bg-primary/5"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  Scan Kamera HP
+                </Button>
+              </div>
+              <p className="text-[11px] text-muted-foreground text-center">
+                Scan QR → foto dokumen fisik dengan HP → proses otomatis
+              </p>
             </div>
           )}
         </Card>
@@ -529,7 +746,7 @@ export function UploadWorkflow() {
                   Nomor Surat Terdeteksi:
                 </span>
                 <p className="font-mono font-bold text-foreground mt-0.5 text-sm">
-                  {metadata.documentNumber || "—"}
+                  {metadata.documentNumber || "â€”"}
                 </p>
               </div>
               <div className="p-3 rounded-xl bg-muted/40 border border-border/60">
@@ -537,7 +754,7 @@ export function UploadWorkflow() {
                   Kategori Terklasifikasi:
                 </span>
                 <p className="font-bold text-primary mt-0.5 text-sm">
-                  {metadata.category || "—"}
+                  {metadata.category || "â€”"}
                 </p>
               </div>
               <div className="p-3 rounded-xl bg-muted/40 border border-border/60">
@@ -545,7 +762,7 @@ export function UploadWorkflow() {
                   Nama Pemohon:
                 </span>
                 <p className="font-bold text-foreground mt-0.5 text-sm">
-                  {metadata.applicantName || "—"}
+                  {metadata.applicantName || "â€”"}
                 </p>
               </div>
               <div className="p-3 rounded-xl bg-muted/40 border border-border/60">
@@ -553,7 +770,7 @@ export function UploadWorkflow() {
                   NIK Terdeteksi:
                 </span>
                 <p className="font-mono font-bold text-foreground mt-0.5 text-sm">
-                  {metadata.applicantNik || "—"}
+                  {metadata.applicantNik || "â€”"}
                 </p>
               </div>
             </div>
@@ -582,7 +799,7 @@ export function UploadWorkflow() {
                   </span>
                 )}
               </div>
-              &ldquo;{ocrText.slice(0, 400)}{ocrText.length > 400 ? "…" : ""}&rdquo;
+              &ldquo;{ocrText.slice(0, 400)}{ocrText.length > 400 ? "â€¦" : ""}&rdquo;
             </div>
           )}
 
@@ -625,199 +842,279 @@ export function UploadWorkflow() {
 
       {/* STEP 4: REVIEW & EDIT METADATA FORM */}
       {currentStep === 4 && (
-        <Card className="p-6 rounded-2xl border border-border/80 shadow-sm space-y-5 animate-slide-in-up">
-          <div className="flex items-center justify-between border-b border-border/70 pb-3">
+        <Card className="rounded-2xl border border-border/80 shadow-sm animate-slide-in-up overflow-hidden">
+          {/* Card header */}
+          <div className="flex items-center justify-between border-b border-border/70 px-6 py-4">
             <div>
-              <h3 className="text-base font-bold text-foreground">Review & Konfirmasi Metadata</h3>
+              <h3 className="text-base font-bold text-foreground">Review &amp; Konfirmasi Metadata</h3>
               <p className="text-xs text-muted-foreground">
                 Periksa kembali kelengkapan formulir sebelum berkas resmi diarsipkan.
               </p>
             </div>
-            <Badge variant="outline" className="bg-blue-500/10 text-blue-600 border-blue-500/20 text-xs">
+            <Badge variant="outline" className="bg-blue-500/10 text-blue-600 border-blue-500/20 text-xs shrink-0">
               Tahap Review
             </Badge>
           </div>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              handleSaveDocument()
-            }}
-            className="space-y-4"
-          >
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1.5 md:col-span-2">
-                <Label className="text-xs font-semibold">Judul / Nama Dokumen Arsip</Label>
-                <Input
-                  value={metadata.title}
-                  onChange={(e) => setMetadata({ ...metadata, title: e.target.value })}
-                  placeholder="Contoh: Surat Keterangan Domisili Usaha..."
-                  className="rounded-xl text-xs sm:text-sm bg-background"
-                  required
-                />
-              </div>
+          {/* Two-column body: preview (left) + form (right) */}
+          <div className="flex flex-col lg:flex-row min-h-0">
 
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Nomor Surat</Label>
-                <Input
-                  value={metadata.documentNumber}
-                  onChange={(e) => setMetadata({ ...metadata, documentNumber: e.target.value })}
-                  placeholder="Contoh: 503/089/Kel.XXX/II/2025"
-                  className="rounded-xl text-xs sm:text-sm bg-background font-mono"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Kategori Dokumen</Label>
-                <Select
-                  value={metadata.category}
-                  onValueChange={(v) => setMetadata({ ...metadata, category: v })}
-                >
-                  <SelectTrigger className="rounded-xl text-xs sm:text-sm bg-background">
-                    <SelectValue placeholder="Pilih kategori..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ARCHIVE_CATEGORIES.map((cat) => (
-                      <SelectItem key={cat.id} value={cat.name} className="text-xs">
-                        [{cat.code}] {cat.name}
-                      </SelectItem>
-                    ))}
-                    {metadata.category &&
-                      !ARCHIVE_CATEGORIES.some((c) => c.name === metadata.category) && (
-                        <SelectItem value={metadata.category} className="text-xs">
-                          {metadata.category}
-                        </SelectItem>
-                      )}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Nama Pemohon</Label>
-                <Input
-                  value={metadata.applicantName}
-                  onChange={(e) => setMetadata({ ...metadata, applicantName: e.target.value })}
-                  placeholder="Nama lengkap pemohon"
-                  className="rounded-xl text-xs sm:text-sm bg-background"
-                  required
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">NIK Pemohon</Label>
-                <Input
-                  value={metadata.applicantNik}
-                  onChange={(e) => setMetadata({ ...metadata, applicantNik: e.target.value })}
-                  placeholder="16 digit NIK"
-                  className="rounded-xl text-xs sm:text-sm bg-background font-mono"
-                  maxLength={16}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">RT / RW</Label>
-                <Input
-                  value={metadata.rtRw}
-                  onChange={(e) => setMetadata({ ...metadata, rtRw: e.target.value })}
-                  placeholder="Contoh: RT 04 / RW 08"
-                  className="rounded-xl text-xs sm:text-sm bg-background"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Tanggal Surat & Tahun</Label>
-                <div className="grid grid-cols-2 gap-2">
-                  <Input
-                    value={metadata.date}
-                    onChange={(e) => setMetadata({ ...metadata, date: e.target.value })}
-                    placeholder="14 Februari 2025"
-                    className="rounded-xl text-xs bg-background"
-                  />
-                  <Input
-                    value={metadata.year}
-                    onChange={(e) => setMetadata({ ...metadata, year: e.target.value })}
-                    placeholder="2025"
-                    className="rounded-xl text-xs bg-background"
-                    maxLength={4}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5 md:col-span-2">
-                <Label className="text-xs font-semibold">Keterangan / Keperluan Surat</Label>
-                <Textarea
-                  value={metadata.description}
-                  onChange={(e) => setMetadata({ ...metadata, description: e.target.value })}
-                  rows={2}
-                  placeholder="Ringkasan keperluan dokumen..."
-                  className="rounded-xl text-xs sm:text-sm bg-background resize-none"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Lokasi Simpan</Label>
-                <Input
-                  value={metadata.storageLocation}
-                  onChange={(e) => setMetadata({ ...metadata, storageLocation: e.target.value })}
-                  placeholder="Rak Digital / 2025 / SKU / 503-089"
-                  className="rounded-xl text-xs sm:text-sm bg-background font-mono"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Tag</Label>
-                <Input
-                  value={metadata.tags}
-                  onChange={(e) => setMetadata({ ...metadata, tags: e.target.value })}
-                  placeholder="Tag dipisah koma"
-                  className="rounded-xl text-xs sm:text-sm bg-background"
-                />
-              </div>
-            </div>
-
-            {saveError && (
-              <div className="rounded-xl bg-destructive/10 border border-destructive/20 p-3 text-xs text-destructive flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{saveError}</span>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between pt-4 border-t border-border/70">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setCurrentStep(3)}
-                className="text-xs rounded-xl"
-                disabled={saveLoading}
-              >
-                <ArrowLeft className="w-3.5 h-3.5 mr-1" />
-                Kembali ke Saran AI
-              </Button>
-
-              <Button
-                type="submit"
-                disabled={saveLoading}
-                className="rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-bold gap-1.5 shadow-md"
-              >
-                {saveLoading ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    Menyimpan & Membuat Embedding...
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    Arsipkan Dokumen
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </>
+            {/* LEFT: File Preview */}
+            <div className="lg:w-[42%] lg:border-r border-border/70 flex flex-col bg-muted/20">
+              <div className="px-4 py-2.5 border-b border-border/60 flex items-center gap-2">
+                <FileText className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                <span className="text-xs font-semibold text-muted-foreground truncate">
+                  {uploadedFile?.name ?? "Pratinjau Berkas"}
+                </span>
+                {uploadedFile?.size && (
+                  <span className="ml-auto text-[10px] text-muted-foreground shrink-0">
+                    {uploadedFile.size}
+                  </span>
                 )}
-              </Button>
+              </div>
+
+              <div className="relative" style={{ minHeight: "520px" }}>
+                {uploadedFile?.rawFile ? (
+                  uploadedFile.type === "PDF" ? (
+                    <iframe
+                      src={URL.createObjectURL(uploadedFile.rawFile)}
+                      className="absolute inset-0 w-full h-full border-0"
+                      title="Pratinjau PDF"
+                    />
+                  ) : (
+                    <div className="absolute inset-0 flex items-center justify-center p-4 overflow-auto bg-muted/30">
+                      <img
+                        src={URL.createObjectURL(uploadedFile.rawFile)}
+                        alt="Pratinjau berkas"
+                        className="max-w-full max-h-full object-contain rounded-xl shadow-md"
+                      />
+                    </div>
+                  )
+                ) : (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-muted-foreground">
+                    <FileText className="w-12 h-12 opacity-20" />
+                    <p className="text-xs">Tidak ada berkas tersedia</p>
+                  </div>
+                )}
+              </div>
             </div>
-          </form>
+
+            {/* RIGHT: Metadata Form */}
+            <div className="flex-1 overflow-y-auto">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  handleSaveDocument()
+                }}
+                className="p-6 space-y-4"
+              >
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1.5 md:col-span-2">
+                    <Label className="text-xs font-semibold">Judul / Nama Dokumen Arsip</Label>
+                    <Input
+                      value={metadata.title}
+                      onChange={(e) => setMetadata({ ...metadata, title: e.target.value })}
+                      placeholder="Contoh: Surat Keterangan Domisili Usaha..."
+                      className="rounded-xl text-xs sm:text-sm bg-background"
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">Nomor Surat</Label>
+                    <Input
+                      value={metadata.documentNumber}
+                      onChange={(e) => setMetadata({ ...metadata, documentNumber: e.target.value })}
+                      placeholder="Contoh: 503/089/Kel.XXX/II/2025"
+                      className="rounded-xl text-xs sm:text-sm bg-background font-mono"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">
+                      Kategori Dokumen <span className="text-destructive">*</span>
+                    </Label>
+                    <Select
+                      value={metadata.category}
+                      onValueChange={(v) => setMetadata({ ...metadata, category: v, classificationCode: "" })}
+                    >
+                      <SelectTrigger className="rounded-xl text-xs sm:text-sm bg-background">
+                        <SelectValue placeholder="Pilih kategori..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {availableCategories.length === 0 ? (
+                          <div className="px-3 py-4 text-xs text-muted-foreground text-center">
+                            Belum ada kategori. Tambahkan di halaman Admin.
+                          </div>
+                        ) : (
+                          availableCategories.map((cat) => (
+                            <SelectItem key={cat.id} value={cat.name} className="text-xs">
+                              [{cat.code}] {cat.name}
+                            </SelectItem>
+                          ))
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {(() => {
+                    const selectedCat = availableCategories.find((c) => c.name === metadata.category)
+                    const codes = selectedCat?.classificationCodes ?? []
+                    return (
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-semibold">
+                          Kode Klasifikasi
+                          {metadata.category && codes.length === 0 && (
+                            <span className="ml-1.5 font-normal text-muted-foreground">(tidak ada kode)</span>
+                          )}
+                        </Label>
+                        <Select
+                          value={metadata.classificationCode}
+                          onValueChange={(v) => setMetadata({ ...metadata, classificationCode: v })}
+                          disabled={codes.length === 0}
+                        >
+                          <SelectTrigger className="rounded-xl text-xs sm:text-sm bg-background font-mono disabled:opacity-50">
+                            <SelectValue placeholder={codes.length === 0 ? "—" : "Pilih kode klasifikasi..."} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {codes.map((cc) => (
+                              <SelectItem key={cc.id} value={cc.code} className="text-xs font-mono">
+                                {cc.code}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )
+                  })()}
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">Nama Pemohon</Label>
+                    <Input
+                      value={metadata.applicantName}
+                      onChange={(e) => setMetadata({ ...metadata, applicantName: e.target.value })}
+                      placeholder="Nama lengkap pemohon"
+                      className="rounded-xl text-xs sm:text-sm bg-background"
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">NIK Pemohon</Label>
+                    <Input
+                      value={metadata.applicantNik}
+                      onChange={(e) => setMetadata({ ...metadata, applicantNik: e.target.value })}
+                      placeholder="16 digit NIK"
+                      className="rounded-xl text-xs sm:text-sm bg-background font-mono"
+                      maxLength={16}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">RT / RW</Label>
+                    <Input
+                      value={metadata.rtRw}
+                      onChange={(e) => setMetadata({ ...metadata, rtRw: e.target.value })}
+                      placeholder="Contoh: RT 04 / RW 08"
+                      className="rounded-xl text-xs sm:text-sm bg-background"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">Tanggal Surat &amp; Tahun</Label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input
+                        value={metadata.date}
+                        onChange={(e) => setMetadata({ ...metadata, date: e.target.value })}
+                        placeholder="14 Februari 2025"
+                        className="rounded-xl text-xs bg-background"
+                      />
+                      <Input
+                        value={metadata.year}
+                        onChange={(e) => setMetadata({ ...metadata, year: e.target.value })}
+                        placeholder="2025"
+                        className="rounded-xl text-xs bg-background"
+                        maxLength={4}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 md:col-span-2">
+                    <Label className="text-xs font-semibold">Keterangan / Keperluan Surat</Label>
+                    <Textarea
+                      value={metadata.description}
+                      onChange={(e) => setMetadata({ ...metadata, description: e.target.value })}
+                      rows={2}
+                      placeholder="Ringkasan keperluan dokumen..."
+                      className="rounded-xl text-xs sm:text-sm bg-background resize-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">Lokasi Simpan</Label>
+                    <Input
+                      value={metadata.storageLocation}
+                      onChange={(e) => setMetadata({ ...metadata, storageLocation: e.target.value })}
+                      placeholder="Rak Digital / 2025 / SKU / 503-089"
+                      className="rounded-xl text-xs sm:text-sm bg-background font-mono"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">Tag</Label>
+                    <Input
+                      value={metadata.tags}
+                      onChange={(e) => setMetadata({ ...metadata, tags: e.target.value })}
+                      placeholder="Tag dipisah koma"
+                      className="rounded-xl text-xs sm:text-sm bg-background"
+                    />
+                  </div>
+                </div>
+
+                {saveError && (
+                  <div className="rounded-xl bg-destructive/10 border border-destructive/20 p-3 text-xs text-destructive flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{saveError}</span>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between pt-4 border-t border-border/70">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentStep(aiSuggestEnabled ? 3 : 1)}
+                    className="text-xs rounded-xl"
+                    disabled={saveLoading}
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5 mr-1" />
+                    {aiSuggestEnabled ? "Kembali ke Saran AI" : "Ganti Berkas"}
+                  </Button>
+
+                  <Button
+                    type="submit"
+                    disabled={saveLoading}
+                    className="rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-bold gap-1.5 shadow-md"
+                  >
+                    {saveLoading ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        Menyimpan &amp; Membuat Embedding...
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Arsipkan Dokumen
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </form>
+            </div>
+          </div>
         </Card>
       )}
-
       {/* STEP 5: SUCCESS */}
       {currentStep === 5 && (
         <Card className="p-8 sm:p-10 rounded-3xl border border-emerald-500/30 bg-gradient-to-b from-card via-card to-emerald-500/5 shadow-xl text-center max-w-xl mx-auto space-y-5 animate-slide-in-up">
@@ -852,6 +1149,11 @@ export function UploadWorkflow() {
               <div>
                 Kategori: <span className="text-foreground">{metadata.category}</span>
               </div>
+              {metadata.classificationCode && (
+                <div>
+                  Kode Klasifikasi: <span className="text-foreground font-mono">{metadata.classificationCode}</span>
+                </div>
+              )}
               <div>
                 Lokasi: <span className="text-primary font-mono">{metadata.storageLocation}</span>
               </div>
@@ -877,6 +1179,13 @@ export function UploadWorkflow() {
           </div>
         </Card>
       )}
+
+      {/* Camera Scan Dialog */}
+      <ScanDialog
+        open={scanDialogOpen}
+        onOpenChange={setScanDialogOpen}
+        onComplete={handleScanComplete}
+      />
     </div>
   )
 }

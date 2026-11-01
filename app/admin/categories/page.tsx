@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { AdminSidebar } from "@/components/admin/admin-sidebar"
 import { AdminHeader } from "@/components/admin/admin-header"
 import {
@@ -17,6 +17,10 @@ import {
   Layers,
   Save,
   Lock,
+  Tag,
+  X,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -40,20 +44,37 @@ import {
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
-import { MOCK_ADMIN_CATEGORIES, type CategoryDetail } from "@/lib/mock-data"
 import { useToast } from "@/hooks/use-toast"
+
+export interface ClassificationCode {
+  id: string
+  categoryId: string
+  code: string
+  createdAt: string
+}
+
+export interface CategoryDetail {
+  id: string
+  code: string
+  name: string
+  description: string
+  retentionPeriod: string
+  classificationType: "Terbuka" | "Terbatas" | "Rahasia"
+  status: "active" | "inactive"
+  documentCount: number
+  classificationCodes: ClassificationCode[]
+}
 
 export default function AdminCategoriesPage() {
   const { toast } = useToast()
-  const [categories, setCategories] = useState<CategoryDetail[]>(MOCK_ADMIN_CATEGORIES)
+  const [categories, setCategories] = useState<CategoryDetail[]>([])
+  const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
 
-  // Modals state
   const [isAddOpen, setIsAddOpen] = useState(false)
   const [editingCat, setEditingCat] = useState<CategoryDetail | null>(null)
   const [deleteTargetCat, setDeleteTargetCat] = useState<CategoryDetail | null>(null)
 
-  // Form State
   const [formData, setFormData] = useState({
     code: "",
     name: "",
@@ -62,6 +83,49 @@ export default function AdminCategoriesPage() {
     classificationType: "Terbuka" as "Terbuka" | "Terbatas" | "Rahasia",
     status: "active" as "active" | "inactive",
   })
+
+  // Classification codes panel state
+  const [expandedCatId, setExpandedCatId] = useState<string | null>(null)
+  const [newCodeInput, setNewCodeInput] = useState("")
+  const [editingCode, setEditingCode] = useState<{ id: string; value: string } | null>(null)
+  const [codesLoading, setCodesLoading] = useState(false)
+  const [deleteTargetCode, setDeleteTargetCode] = useState<{
+    codeId: string
+    code: string
+    categoryId: string
+    categoryName: string
+  } | null>(null)
+
+  useEffect(() => {
+    loadCategories()
+  }, [])
+
+  const loadCategories = async () => {
+    setLoading(true)
+    try {
+      const res = await fetch("/api/categories")
+      const data = await res.json()
+      if (data.success) {
+        setCategories(
+          data.categories.map((c: any) => ({
+            id: c.id,
+            code: c.code,
+            name: c.name,
+            description: c.description,
+            retentionPeriod: "5 Tahun",
+            classificationType: "Terbuka",
+            status: c.active ? "active" : "inactive",
+            documentCount: c.documentcount || 0,
+            classificationCodes: c.classificationCodes || [],
+          }))
+        )
+      }
+    } catch (e) {
+      toast({ variant: "destructive", title: "Gagal memuat kategori", description: "Silakan coba lagi." })
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const handleOpenAdd = () => {
     setFormData({
@@ -81,13 +145,13 @@ export default function AdminCategoriesPage() {
       code: cat.code,
       name: cat.name,
       description: cat.description,
-      retentionPeriod: cat.retentionPeriod,
-      classificationType: cat.classificationType,
+      retentionPeriod: "5 Tahun",
+      classificationType: "Terbuka",
       status: cat.status,
     })
   }
 
-  const handleSaveAdd = (e: React.FormEvent) => {
+  const handleSaveAdd = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!formData.name || !formData.code) {
       toast({
@@ -98,420 +162,628 @@ export default function AdminCategoriesPage() {
       return
     }
 
-    const newCategory: CategoryDetail = {
-      id: `CAT-${Date.now().toString().slice(-3)}`,
-      code: formData.code.toUpperCase(),
-      name: formData.name,
-      description: formData.description,
-      retentionPeriod: formData.retentionPeriod,
-      classificationType: formData.classificationType,
-      totalDocuments: 0,
-      status: formData.status,
-      color: "emerald",
-      iconName: "Folder",
+    try {
+      const res = await fetch("/api/categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: formData.code.toUpperCase(),
+          name: formData.name,
+          description: formData.description,
+          active: formData.status === "active",
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.success) throw new Error(data.error ?? "Gagal menambah kategori.")
+      toast({
+        title: "Kategori Berhasil Ditambahkan",
+        description: `Kategori "${formData.name}" (${formData.code.toUpperCase()}) siap digunakan.`,
+      })
+      setIsAddOpen(false)
+      loadCategories()
+    } catch (err) {
+      toast({ variant: "destructive", title: "Gagal menambah", description: err instanceof Error ? err.message : "Silakan coba lagi." })
     }
-
-    setCategories((prev) => [newCategory, ...prev])
-    setIsAddOpen(false)
-    toast({
-      title: "Kategori Berhasil Ditambahkan",
-      description: `Kategori "${formData.name}" (${formData.code.toUpperCase()}) siap digunakan dalam persuratan.`,
-    })
   }
 
-  const handleSaveEdit = (e: React.FormEvent) => {
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!editingCat) return
 
-    setCategories((prev) =>
-      prev.map((c) =>
-        c.id === editingCat.id
-          ? {
-              ...c,
-              code: formData.code.toUpperCase(),
-              name: formData.name,
-              description: formData.description,
-              retentionPeriod: formData.retentionPeriod,
-              classificationType: formData.classificationType,
-              status: formData.status,
-            }
-          : c
-      )
-    )
-
-    setEditingCat(null)
-    toast({
-      title: "Kategori Berhasil Diperbarui",
-      description: `Informasi kategori "${formData.name}" telah disimpan.`,
-    })
-  }
-
-  const handleToggleStatus = (id: string) => {
-    setCategories((prev) =>
-      prev.map((c) =>
-        c.id === id
-          ? {
-              ...c,
-              status: c.status === "active" ? "inactive" : "active",
-            }
-          : c
-      )
-    )
-    toast({
-      title: "Status Kategori Diperbarui",
-      description: "Status keaktifan jenis arsip telah diubah.",
-    })
-  }
-
-  const handleDeleteCategory = () => {
-    if (!deleteTargetCat) return
-
-    if (deleteTargetCat.totalDocuments > 0) {
-      toast({
-        variant: "destructive",
-        title: "Tidak Dapat Menghapus Kategori",
-        description: `Kategori ini masih memiliki ${deleteTargetCat.totalDocuments} dokumen arsip terkait. Silakan pindahkan dokumen terlebih dahulu atau nonaktifkan kategori.`,
+    try {
+      const res = await fetch(`/api/categories/${editingCat.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: formData.code.toUpperCase(),
+          name: formData.name,
+          description: formData.description,
+          active: formData.status === "active",
+        }),
       })
-      setDeleteTargetCat(null)
-      return
+      const data = await res.json()
+      if (!res.ok || !data.success) throw new Error(data.error ?? "Gagal memperbarui kategori.")
+      toast({
+        title: "Kategori Berhasil Diperbarui",
+        description: `Informasi kategori "${formData.name}" telah disimpan.`,
+      })
+      setEditingCat(null)
+      loadCategories()
+    } catch (err) {
+      toast({ variant: "destructive", title: "Gagal memperbarui", description: err instanceof Error ? err.message : "Silakan coba lagi." })
     }
-
-    setCategories((prev) => prev.filter((c) => c.id !== deleteTargetCat.id))
-    setDeleteTargetCat(null)
-    toast({
-      title: "Kategori Dihapus",
-      description: `Kategori "${deleteTargetCat.name}" telah dihapus secara permanen.`,
-    })
   }
 
-  const filteredCategories = categories.filter((c) =>
-    c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    c.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    c.description.toLowerCase().includes(searchQuery.toLowerCase())
+  const handleToggleStatus = async (id: string) => {
+    try {
+      const cat = categories.find((c) => c.id === id)
+      if (!cat) return
+      const newStatus = cat.status === "active" ? "inactive" : "active"
+      await fetch(`/api/categories/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ active: newStatus === "active" }),
+      })
+      setCategories((prev) =>
+        prev.map((c) => (c.id === id ? { ...c, status: newStatus } : c))
+      )
+    } catch {
+      toast({ variant: "destructive", title: "Gagal mengubah status" })
+    }
+  }
+
+  const handleDeleteCategory = async () => {
+    if (!deleteTargetCat) return
+    try {
+      const res = await fetch(`/api/categories/${deleteTargetCat.id}`, { method: "DELETE" })
+      const data = await res.json()
+      if (!res.ok || !data.success) throw new Error(data.error ?? "Gagal menghapus kategori.")
+      toast({ title: "Kategori dihapus", description: `"${deleteTargetCat.name}" telah dihapus.` })
+      setDeleteTargetCat(null)
+      loadCategories()
+    } catch (err) {
+      toast({ variant: "destructive", title: "Gagal menghapus", description: err instanceof Error ? err.message : "Silakan coba lagi." })
+    }
+  }
+
+  // -- Classification codes handlers --
+
+  const toggleExpand = (catId: string) => {
+    setExpandedCatId((prev) => (prev === catId ? null : catId))
+    setNewCodeInput("")
+    setEditingCode(null)
+  }
+
+  const handleAddCode = async (categoryId: string) => {
+    const code = newCodeInput.trim()
+    if (!code) return
+    setCodesLoading(true)
+    try {
+      const res = await fetch(`/api/categories/${categoryId}/classification-codes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.success) throw new Error(data.error ?? "Gagal menambah kode.")
+      toast({ title: "Kode Klasifikasi Ditambahkan", description: `Kode "${data.codeEntry.code}" berhasil ditambahkan.` })
+      setNewCodeInput("")
+      setCategories((prev) =>
+        prev.map((c) =>
+          c.id === categoryId
+            ? { ...c, classificationCodes: [...c.classificationCodes, data.codeEntry].sort((a, b) => a.code.localeCompare(b.code)) }
+            : c
+        )
+      )
+    } catch (err) {
+      toast({ variant: "destructive", title: "Gagal menambah kode", description: err instanceof Error ? err.message : "Silakan coba lagi." })
+    } finally {
+      setCodesLoading(false)
+    }
+  }
+
+  const handleEditCodeSave = async (categoryId: string) => {
+    if (!editingCode) return
+    const code = editingCode.value.trim()
+    if (!code) return
+    setCodesLoading(true)
+    try {
+      const res = await fetch(`/api/categories/${categoryId}/classification-codes/${editingCode.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.success) throw new Error(data.error ?? "Gagal memperbarui kode.")
+      toast({ title: "Kode Diperbarui", description: `Kode klasifikasi berhasil diperbarui menjadi "${data.codeEntry.code}".` })
+      setEditingCode(null)
+      setCategories((prev) =>
+        prev.map((c) =>
+          c.id === categoryId
+            ? {
+                ...c,
+                classificationCodes: c.classificationCodes
+                  .map((cc) => (cc.id === editingCode.id ? data.codeEntry : cc))
+                  .sort((a, b) => a.code.localeCompare(b.code)),
+              }
+            : c
+        )
+      )
+    } catch (err) {
+      toast({ variant: "destructive", title: "Gagal memperbarui kode", description: err instanceof Error ? err.message : "Silakan coba lagi." })
+    } finally {
+      setCodesLoading(false)
+    }
+  }
+
+  const handleDeleteCode = async () => {
+    if (!deleteTargetCode) return
+    setCodesLoading(true)
+    try {
+      const res = await fetch(
+        `/api/categories/${deleteTargetCode.categoryId}/classification-codes/${deleteTargetCode.codeId}`,
+        { method: "DELETE" }
+      )
+      const data = await res.json()
+      if (!res.ok || !data.success) throw new Error(data.error ?? "Gagal menghapus kode.")
+      toast({ title: "Kode Dihapus", description: `Kode "${deleteTargetCode.code}" telah dihapus.` })
+      setCategories((prev) =>
+        prev.map((c) =>
+          c.id === deleteTargetCode.categoryId
+            ? { ...c, classificationCodes: c.classificationCodes.filter((cc) => cc.id !== deleteTargetCode.codeId) }
+            : c
+        )
+      )
+      setDeleteTargetCode(null)
+    } catch (err) {
+      toast({ variant: "destructive", title: "Gagal menghapus kode", description: err instanceof Error ? err.message : "Silakan coba lagi." })
+    } finally {
+      setCodesLoading(false)
+    }
+  }
+
+  const filtered = categories.filter(
+    (c) =>
+      c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      c.code.toLowerCase().includes(searchQuery.toLowerCase())
   )
 
   return (
-    <div className="flex min-h-screen bg-background w-full">
-      <div className="hidden lg:block">
-        <AdminSidebar />
-      </div>
-
-      <main className="flex-1 w-full min-w-0 p-3 md:p-4 lg:p-6 lg:ml-64">
+    <div className="flex min-h-screen bg-background">
+      <AdminSidebar />
+      <div className="flex-1 flex flex-col lg:ml-64">
         <AdminHeader
-          title="Kategori & Jenis Arsip"
-          description="Konfigurasi klasifikasi kode surat, masa retensi arsip kelurahan, hak akses, dan tata kelola jenis persuratan."
-          badgeText="Archive Types"
-          actions={
-            <Button
-              onClick={handleOpenAdd}
-              className="h-9 text-xs sm:text-sm bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm rounded-xl gap-1.5"
-            >
-              <Plus className="w-4 h-4" />
-              Tambah Kategori Baru
-            </Button>
-          }
+          title="Manajemen Kategori"
+          description="Kelola klasifikasi dan kode arsip dokumen."
         />
+        <main className="flex-1 p-4 md:p-6 space-y-5">
 
-        {/* Search & Info Bar */}
-        <Card className="border border-border/80 shadow-xs bg-card mb-5">
-          <CardContent className="p-3 sm:p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-md">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari kode surat, nama kategori, atau perihal..."
-                className="pl-9 pr-4 h-9 bg-background border-border rounded-xl text-xs sm:text-sm"
-              />
-            </div>
+          {/* Stats */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            {[
+              { label: "Total Kategori", value: categories.length, icon: <FolderTree className="w-4 h-4" />, color: "text-primary" },
+              { label: "Aktif", value: categories.filter((c) => c.status === "active").length, icon: <CheckCircle2 className="w-4 h-4" />, color: "text-emerald-500" },
+              { label: "Nonaktif", value: categories.filter((c) => c.status === "inactive").length, icon: <AlertTriangle className="w-4 h-4" />, color: "text-amber-500" },
+              { label: "Kode Klasifikasi", value: categories.reduce((s, c) => s + c.classificationCodes.length, 0), icon: <Tag className="w-4 h-4" />, color: "text-blue-500" },
+            ].map((s) => (
+              <Card key={s.label} className="p-4 rounded-2xl border border-border/60">
+                <div className={`${s.color} mb-1`}>{s.icon}</div>
+                <div className="text-2xl font-bold text-foreground">{s.value}</div>
+                <div className="text-xs text-muted-foreground">{s.label}</div>
+              </Card>
+            ))}
+          </div>
 
-            <div className="flex items-center gap-3 text-xs text-muted-foreground">
-              <span>
-                Total: <strong className="text-foreground">{categories.length}</strong> Kategori
-              </span>
-              <span>•</span>
-              <span className="text-emerald-600 font-semibold">
-                {categories.filter((c) => c.status === "active").length} Aktif
-              </span>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Categories Table */}
-        <Card className="border border-border/80 shadow-xs bg-card">
-          <CardContent className="p-0">
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-muted/60 text-muted-foreground border-b border-border">
-                  <tr>
-                    <th className="px-4 py-3 font-semibold">Kode</th>
-                    <th className="px-3 py-3 font-semibold">Nama Kategori & Deskripsi</th>
-                    <th className="px-3 py-3 font-semibold">Klasifikasi</th>
-                    <th className="px-3 py-3 font-semibold">Masa Retensi</th>
-                    <th className="px-3 py-3 font-semibold">Total Berkas</th>
-                    <th className="px-3 py-3 font-semibold">Status</th>
-                    <th className="px-4 py-3 font-semibold text-right">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60">
-                  {filteredCategories.map((cat) => (
-                    <tr key={cat.id} className="hover:bg-muted/30 transition-colors">
-                      <td className="px-4 py-3">
-                        <Badge variant="outline" className="font-mono font-bold text-xs bg-muted border-border">
-                          {cat.code}
-                        </Badge>
-                      </td>
-                      <td className="px-3 py-3">
-                        <div className="font-semibold text-foreground text-xs">{cat.name}</div>
-                        <div className="text-[11px] text-muted-foreground max-w-md line-clamp-1 mt-0.5">
-                          {cat.description}
-                        </div>
-                      </td>
-                      <td className="px-3 py-3">
-                        {cat.classificationType === "Terbuka" && (
-                          <Badge variant="secondary" className="text-[10px] bg-emerald-500/10 text-emerald-700 border-emerald-500/20">
-                            Terbuka
-                          </Badge>
-                        )}
-                        {cat.classificationType === "Terbatas" && (
-                          <Badge variant="secondary" className="text-[10px] bg-amber-500/10 text-amber-700 border-amber-500/20">
-                            Terbatas
-                          </Badge>
-                        )}
-                        {cat.classificationType === "Rahasia" && (
-                          <Badge variant="secondary" className="text-[10px] bg-rose-500/10 text-rose-700 border-rose-500/20">
-                            Rahasia
-                          </Badge>
-                        )}
-                      </td>
-                      <td className="px-3 py-3 text-muted-foreground font-medium whitespace-nowrap">
-                        <span className="flex items-center gap-1">
-                          <Clock className="w-3 h-3 text-muted-foreground" />
-                          {cat.retentionPeriod}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 font-semibold text-foreground">
-                        {cat.totalDocuments} Berkas
-                      </td>
-                      <td className="px-3 py-3">
-                        <div className="flex items-center gap-2">
-                          <Switch
-                            checked={cat.status === "active"}
-                            onCheckedChange={() => handleToggleStatus(cat.id)}
-                            className="scale-75"
-                          />
-                          <span
-                            className={`text-[11px] font-medium ${
-                              cat.status === "active" ? "text-emerald-600" : "text-muted-foreground"
-                            }`}
-                          >
-                            {cat.status === "active" ? "Aktif" : "Nonaktif"}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="w-7 h-7 hover:bg-primary/10 rounded-lg text-primary"
-                            title="Edit Kategori"
-                            onClick={() => handleOpenEdit(cat)}
-                          >
-                            <Edit className="w-3.5 h-3.5" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="w-7 h-7 hover:bg-destructive/10 rounded-lg text-destructive"
-                            title="Hapus Kategori"
-                            onClick={() => setDeleteTargetCat(cat)}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Modal: Add or Edit Category */}
-        <Dialog
-          open={isAddOpen || !!editingCat}
-          onOpenChange={(open) => {
-            if (!open) {
-              setIsAddOpen(false)
-              setEditingCat(null)
-            }
-          }}
-        >
-          <DialogContent className="sm:max-w-md rounded-2xl">
-            <DialogHeader>
-              <DialogTitle className="text-base font-bold flex items-center gap-2">
-                <FolderTree className="w-4 h-4 text-primary" />
-                {editingCat ? "Edit Kategori Arsip" : "Tambah Kategori / Jenis Arsip Baru"}
-              </DialogTitle>
-              <DialogDescription className="text-xs">
-                Tentukan kode singkatan, klasifikasi keamanan, dan masa simpan berkas.
-              </DialogDescription>
-            </DialogHeader>
-
-            <form onSubmit={editingCat ? handleSaveEdit : handleSaveAdd} className="space-y-3.5 pt-2">
-              <div className="grid grid-cols-3 gap-2.5">
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Kode Singkatan</Label>
-                  <Input
-                    required
-                    placeholder="Contoh: SKTM"
-                    value={formData.code}
-                    onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                    className="text-xs h-9 rounded-xl font-mono uppercase"
-                    maxLength={6}
-                  />
+          {/* Header bar */}
+          <Card className="rounded-2xl border border-border/60">
+            <CardHeader className="pb-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <CardTitle className="text-base font-bold">Daftar Kategori Arsip</CardTitle>
+                  <CardDescription className="text-xs">
+                    Klik ikon <Tag className="w-3 h-3 inline" /> pada setiap baris untuk mengelola kode klasifikasi.
+                  </CardDescription>
                 </div>
-                <div className="space-y-1.5 col-span-2">
-                  <Label className="text-xs font-semibold">Nama Kategori</Label>
-                  <Input
-                    required
-                    placeholder="Contoh: Surat Keterangan Tidak Mampu"
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    className="text-xs h-9 rounded-xl"
-                  />
-                </div>
+                <Button onClick={handleOpenAdd} className="rounded-xl text-xs font-bold gap-1.5" size="sm">
+                  <Plus className="w-3.5 h-3.5" /> Tambah Kategori
+                </Button>
               </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Sifat Klasifikasi</Label>
-                  <Select
-                    value={formData.classificationType}
-                    onValueChange={(val: "Terbuka" | "Terbatas" | "Rahasia") =>
-                      setFormData({ ...formData, classificationType: val })
-                    }
-                  >
-                    <SelectTrigger className="h-9 text-xs rounded-xl">
-                      <SelectValue placeholder="Klasifikasi" />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl">
-                      <SelectItem value="Terbuka">Terbuka</SelectItem>
-                      <SelectItem value="Terbatas">Terbatas</SelectItem>
-                      <SelectItem value="Rahasia">Rahasia</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Masa Retensi Arsip</Label>
-                  <Select
-                    value={formData.retentionPeriod}
-                    onValueChange={(val) => setFormData({ ...formData, retentionPeriod: val })}
-                  >
-                    <SelectTrigger className="h-9 text-xs rounded-xl">
-                      <SelectValue placeholder="Masa Retensi" />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-xl">
-                      <SelectItem value="1 Tahun">1 Tahun</SelectItem>
-                      <SelectItem value="2 Tahun">2 Tahun</SelectItem>
-                      <SelectItem value="3 Tahun">3 Tahun</SelectItem>
-                      <SelectItem value="5 Tahun">5 Tahun</SelectItem>
-                      <SelectItem value="10 Tahun">10 Tahun</SelectItem>
-                      <SelectItem value="Permanen">Permanen (Abadi)</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Deskripsi / Peruntukan Dokumen</Label>
-                <Textarea
-                  placeholder="Penjelasan ringkas jenis arsip yang masuk ke dalam kategori ini..."
-                  rows={3}
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  className="text-xs rounded-xl"
+              <div className="relative mt-2">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+                <Input
+                  placeholder="Cari kategori..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-8 h-8 text-xs rounded-xl"
                 />
               </div>
+            </CardHeader>
 
-              <DialogFooter className="pt-2 gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setIsAddOpen(false)
-                    setEditingCat(null)
-                  }}
-                  className="rounded-xl text-xs"
-                >
-                  Batal
-                </Button>
-                <Button type="submit" size="sm" className="bg-primary text-primary-foreground rounded-xl text-xs gap-1.5">
-                  <Save className="w-3.5 h-3.5" />
-                  {editingCat ? "Simpan Perubahan" : "Tambahkan Kategori"}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
-
-        {/* Modal: Delete Confirmation */}
-        <Dialog open={!!deleteTargetCat} onOpenChange={(open) => !open && setDeleteTargetCat(null)}>
-          <DialogContent className="sm:max-w-md rounded-2xl">
-            <DialogHeader>
-              <DialogTitle className="text-base font-bold text-destructive flex items-center gap-2">
-                <AlertTriangle className="w-5 h-5" />
-                Hapus Kategori Arsip?
-              </DialogTitle>
-              <DialogDescription className="text-xs">
-                Apakah Anda yakin ingin menghapus jenis kategori ini dari sistem kearsipan?
-              </DialogDescription>
-            </DialogHeader>
-
-            {deleteTargetCat && (
-              <div className="space-y-3 pt-2 text-xs">
-                <div className="p-3 bg-muted/40 rounded-xl border border-border">
-                  <p className="font-bold text-foreground">{deleteTargetCat.name}</p>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
-                    Kode: <strong>{deleteTargetCat.code}</strong> • Berkas Terkait:{" "}
-                    <strong>{deleteTargetCat.totalDocuments} Dokumen</strong>
-                  </p>
+            <CardContent className="pt-0">
+              {loading ? (
+                <div className="text-center py-10 text-sm text-muted-foreground">Memuat...</div>
+              ) : filtered.length === 0 ? (
+                <div className="text-center py-10 text-sm text-muted-foreground">
+                  {searchQuery ? "Kategori tidak ditemukan." : "Belum ada kategori. Tambahkan kategori pertama."}
                 </div>
+              ) : (
+                <div className="space-y-3">
+                  {filtered.map((cat) => {
+                    const isExpanded = expandedCatId === cat.id
+                    return (
+                      <div
+                        key={cat.id}
+                        className="border border-border/60 rounded-xl overflow-hidden"
+                      >
+                        {/* Category row */}
+                        <div className="flex items-center gap-3 p-4 bg-card hover:bg-muted/30 transition-colors">
+                          <div className="flex-shrink-0 w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+                            <FolderTree className="w-4 h-4" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-sm font-semibold text-foreground truncate">{cat.name}</span>
+                              <Badge variant="outline" className="text-[10px] font-mono px-1.5 py-0">{cat.code}</Badge>
+                              <Badge
+                                variant="outline"
+                                className={`text-[10px] px-1.5 py-0 ${
+                                  cat.status === "active"
+                                    ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/20"
+                                    : "bg-red-500/10 text-red-500 border-red-500/20"
+                                }`}
+                              >
+                                {cat.status === "active" ? "Aktif" : "Nonaktif"}
+                              </Badge>
+                            </div>
+                            <div className="flex items-center gap-3 mt-0.5">
+                              <span className="text-xs text-muted-foreground truncate">{cat.description || "—"}</span>
+                              <span className="text-xs text-muted-foreground whitespace-nowrap">
+                                <FileText className="w-3 h-3 inline mr-0.5" />
+                                {cat.documentCount} dok.
+                              </span>
+                              <span className="text-xs text-blue-500 whitespace-nowrap">
+                                <Tag className="w-3 h-3 inline mr-0.5" />
+                                {cat.classificationCodes.length} kode
+                              </span>
+                            </div>
+                          </div>
 
-                {deleteTargetCat.totalDocuments > 0 && (
-                  <p className="text-destructive font-medium text-[11px]">
-                    * Kategori ini masih memiliki dokumen aktif. Anda tidak dapat menghapusnya sebelum memindahkan arsip tersebut.
-                  </p>
-                )}
+                          <div className="flex items-center gap-1 flex-shrink-0">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 rounded-lg text-blue-500 hover:text-blue-600 hover:bg-blue-500/10"
+                              title="Kelola Kode Klasifikasi"
+                              onClick={() => toggleExpand(cat.id)}
+                            >
+                              <Tag className="w-3.5 h-3.5" />
+                            </Button>
+                            <Switch
+                              checked={cat.status === "active"}
+                              onCheckedChange={() => handleToggleStatus(cat.id)}
+                              className="scale-75"
+                            />
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 rounded-lg"
+                              onClick={() => handleOpenEdit(cat)}
+                            >
+                              <Edit className="w-3.5 h-3.5" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 rounded-lg text-destructive hover:text-destructive"
+                              onClick={() => setDeleteTargetCat(cat)}
+                              disabled={cat.documentCount > 0}
+                              title={cat.documentCount > 0 ? "Tidak bisa dihapus (ada dokumen)" : "Hapus"}
+                            >
+                              {cat.documentCount > 0 ? <Lock className="w-3.5 h-3.5" /> : <Trash2 className="w-3.5 h-3.5" />}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 rounded-lg text-muted-foreground"
+                              onClick={() => toggleExpand(cat.id)}
+                            >
+                              {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                            </Button>
+                          </div>
+                        </div>
 
-                <DialogFooter className="pt-2 gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setDeleteTargetCat(null)}
-                    className="rounded-xl text-xs"
-                  >
-                    Batal
-                  </Button>
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    disabled={deleteTargetCat.totalDocuments > 0}
-                    onClick={handleDeleteCategory}
-                    className="rounded-xl text-xs gap-1.5"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Hapus Kategori
-                  </Button>
-                </DialogFooter>
+                        {/* Classification Codes Panel */}
+                        {isExpanded && (
+                          <div className="border-t border-border/60 bg-muted/20 p-4 space-y-3">
+                            <div className="flex items-center gap-2 mb-2">
+                              <Tag className="w-3.5 h-3.5 text-blue-500" />
+                              <span className="text-xs font-semibold text-foreground">Kode Klasifikasi</span>
+                              <Badge variant="outline" className="text-[10px] px-1.5 py-0 bg-blue-500/10 text-blue-600 border-blue-500/20">
+                                {cat.classificationCodes.length} kode
+                              </Badge>
+                            </div>
+
+                            {/* Existing codes */}
+                            {cat.classificationCodes.length === 0 ? (
+                              <p className="text-xs text-muted-foreground italic">
+                                Belum ada kode klasifikasi. Tambahkan kode di bawah.
+                              </p>
+                            ) : (
+                              <div className="flex flex-wrap gap-2">
+                                {cat.classificationCodes.map((cc) => (
+                                  <div key={cc.id} className="flex items-center gap-1">
+                                    {editingCode?.id === cc.id ? (
+                                      <div className="flex items-center gap-1">
+                                        <Input
+                                          value={editingCode.value}
+                                          onChange={(e) =>
+                                            setEditingCode({ id: cc.id, value: e.target.value })
+                                          }
+                                          className="h-6 text-xs font-mono w-28 rounded-lg px-2"
+                                          onKeyDown={(e) => {
+                                            if (e.key === "Enter") handleEditCodeSave(cat.id)
+                                            if (e.key === "Escape") setEditingCode(null)
+                                          }}
+                                          autoFocus
+                                          disabled={codesLoading}
+                                        />
+                                        <Button
+                                          variant="ghost"
+                                          size="icon"
+                                          className="h-6 w-6 rounded-lg text-emerald-500"
+                                          onClick={() => handleEditCodeSave(cat.id)}
+                                          disabled={codesLoading}
+                                        >
+                                          <Save className="w-3 h-3" />
+                                        </Button>
+                                        <Button
+                                          variant="ghost"
+                                          size="icon"
+                                          className="h-6 w-6 rounded-lg"
+                                          onClick={() => setEditingCode(null)}
+                                        >
+                                          <X className="w-3 h-3" />
+                                        </Button>
+                                      </div>
+                                    ) : (
+                                      <Badge
+                                        variant="outline"
+                                        className="text-xs font-mono px-2 py-0.5 bg-background border-border group flex items-center gap-1.5 hover:border-primary/40 transition-colors"
+                                      >
+                                        {cc.code}
+                                        <button
+                                          className="text-muted-foreground hover:text-foreground transition-colors"
+                                          title="Edit kode"
+                                          onClick={() => setEditingCode({ id: cc.id, value: cc.code })}
+                                        >
+                                          <Edit className="w-2.5 h-2.5" />
+                                        </button>
+                                        <button
+                                          className="text-muted-foreground hover:text-destructive transition-colors"
+                                          title="Hapus kode"
+                                          onClick={() =>
+                                            setDeleteTargetCode({
+                                              codeId: cc.id,
+                                              code: cc.code,
+                                              categoryId: cat.id,
+                                              categoryName: cat.name,
+                                            })
+                                          }
+                                        >
+                                          <X className="w-2.5 h-2.5" />
+                                        </button>
+                                      </Badge>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {/* Add new code row */}
+                            <div className="flex items-center gap-2 pt-1">
+                              <Input
+                                placeholder="Contoh: PC.01.09"
+                                value={newCodeInput}
+                                onChange={(e) => setNewCodeInput(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") handleAddCode(cat.id)
+                                }}
+                                className="h-7 text-xs font-mono rounded-lg w-40"
+                                disabled={codesLoading}
+                              />
+                              <Button
+                                size="sm"
+                                className="h-7 text-xs rounded-lg gap-1"
+                                onClick={() => handleAddCode(cat.id)}
+                                disabled={codesLoading || !newCodeInput.trim()}
+                              >
+                                <Plus className="w-3 h-3" /> Tambah Kode
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </main>
+      </div>
+
+      {/* Add Category Dialog */}
+      <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
+        <DialogContent className="max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold">Tambah Kategori Baru</DialogTitle>
+            <DialogDescription className="text-xs">Isi data kategori arsip baru.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveAdd} className="space-y-4 pt-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Kode Kategori *</Label>
+                <Input
+                  placeholder="Contoh: SKD"
+                  value={formData.code}
+                  onChange={(e) => setFormData((p) => ({ ...p, code: e.target.value }))}
+                  className="h-8 text-xs rounded-xl uppercase"
+                  required
+                />
               </div>
-            )}
-          </DialogContent>
-        </Dialog>
-      </main>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Status</Label>
+                <Select
+                  value={formData.status}
+                  onValueChange={(v) => setFormData((p) => ({ ...p, status: v as any }))}
+                >
+                  <SelectTrigger className="h-8 text-xs rounded-xl">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="active">Aktif</SelectItem>
+                    <SelectItem value="inactive">Nonaktif</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Nama Kategori *</Label>
+              <Input
+                placeholder="Nama lengkap kategori"
+                value={formData.name}
+                onChange={(e) => setFormData((p) => ({ ...p, name: e.target.value }))}
+                className="h-8 text-xs rounded-xl"
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Deskripsi</Label>
+              <Textarea
+                placeholder="Deskripsi singkat kategori (opsional)"
+                value={formData.description}
+                onChange={(e) => setFormData((p) => ({ ...p, description: e.target.value }))}
+                className="text-xs rounded-xl min-h-[72px] resize-none"
+              />
+            </div>
+            <DialogFooter className="gap-2">
+              <Button type="button" variant="outline" onClick={() => setIsAddOpen(false)} className="rounded-xl text-xs h-8">
+                Batal
+              </Button>
+              <Button type="submit" className="rounded-xl text-xs h-8 gap-1.5">
+                <Save className="w-3.5 h-3.5" /> Simpan Kategori
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Category Dialog */}
+      <Dialog open={!!editingCat} onOpenChange={(o) => !o && setEditingCat(null)}>
+        <DialogContent className="max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold">Edit Kategori</DialogTitle>
+            <DialogDescription className="text-xs">Perbarui informasi kategori arsip.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveEdit} className="space-y-4 pt-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Kode Kategori *</Label>
+                <Input
+                  placeholder="Contoh: SKD"
+                  value={formData.code}
+                  onChange={(e) => setFormData((p) => ({ ...p, code: e.target.value }))}
+                  className="h-8 text-xs rounded-xl uppercase"
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Status</Label>
+                <Select
+                  value={formData.status}
+                  onValueChange={(v) => setFormData((p) => ({ ...p, status: v as any }))}
+                >
+                  <SelectTrigger className="h-8 text-xs rounded-xl">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="active">Aktif</SelectItem>
+                    <SelectItem value="inactive">Nonaktif</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Nama Kategori *</Label>
+              <Input
+                placeholder="Nama lengkap kategori"
+                value={formData.name}
+                onChange={(e) => setFormData((p) => ({ ...p, name: e.target.value }))}
+                className="h-8 text-xs rounded-xl"
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Deskripsi</Label>
+              <Textarea
+                placeholder="Deskripsi singkat kategori (opsional)"
+                value={formData.description}
+                onChange={(e) => setFormData((p) => ({ ...p, description: e.target.value }))}
+                className="text-xs rounded-xl min-h-[72px] resize-none"
+              />
+            </div>
+            <DialogFooter className="gap-2">
+              <Button type="button" variant="outline" onClick={() => setEditingCat(null)} className="rounded-xl text-xs h-8">
+                Batal
+              </Button>
+              <Button type="submit" className="rounded-xl text-xs h-8 gap-1.5">
+                <Save className="w-3.5 h-3.5" /> Simpan Perubahan
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Category Confirm */}
+      <Dialog open={!!deleteTargetCat} onOpenChange={(o) => !o && setDeleteTargetCat(null)}>
+        <DialogContent className="max-w-sm rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-destructive">Hapus Kategori</DialogTitle>
+            <DialogDescription className="text-xs">
+              Hapus kategori <strong>"{deleteTargetCat?.name}"</strong>? Semua kode klasifikasi yang terhubung juga akan dihapus. Tindakan ini tidak dapat dibatalkan.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setDeleteTargetCat(null)} className="rounded-xl text-xs h-8">
+              Batal
+            </Button>
+            <Button variant="destructive" onClick={handleDeleteCategory} className="rounded-xl text-xs h-8 gap-1.5">
+              <Trash2 className="w-3.5 h-3.5" /> Hapus
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Code Confirm */}
+      <Dialog open={!!deleteTargetCode} onOpenChange={(o) => !o && setDeleteTargetCode(null)}>
+        <DialogContent className="max-w-sm rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-destructive">Hapus Kode Klasifikasi</DialogTitle>
+            <DialogDescription className="text-xs">
+              Hapus kode <strong className="font-mono">"{deleteTargetCode?.code}"</strong> dari kategori{" "}
+              <strong>"{deleteTargetCode?.categoryName}"</strong>? Tindakan ini tidak dapat dibatalkan.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setDeleteTargetCode(null)} className="rounded-xl text-xs h-8">
+              Batal
+            </Button>
+            <Button variant="destructive" onClick={handleDeleteCode} className="rounded-xl text-xs h-8 gap-1.5" disabled={codesLoading}>
+              <Trash2 className="w-3.5 h-3.5" /> Hapus
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

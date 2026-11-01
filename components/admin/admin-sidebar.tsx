@@ -6,14 +6,14 @@ import {
   UploadCloud,
   FolderTree,
   Users,
-  Trash2,
-  History,
   ShieldCheck,
-  Shield,
-  ArrowLeftRight,
+  Trash2,
   LogOut,
   Landmark,
+  Shield,
+  ArrowLeftRight,
   ExternalLink,
+  Settings,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useState } from "react"
@@ -56,12 +56,6 @@ const adminNavItems = [
     description: "Akun, peran & hak akses",
   },
   {
-    icon: History,
-    label: "Version History",
-    href: "/admin/versions",
-    description: "Riwayat revisi & pemulihan",
-  },
-  {
     icon: ShieldCheck,
     label: "Audit Log Sistem",
     href: "/admin/audit-log",
@@ -74,6 +68,12 @@ const adminNavItems = [
     badge: "4",
     badgeVariant: "destructive" as const,
     description: "Dokumen terhapus & restore",
+  },
+  {
+    icon: Settings,
+    label: "Pengaturan",
+    href: "/admin/settings",
+    description: "Konfigurasi sistem & AI suggest",
   },
 ]
 

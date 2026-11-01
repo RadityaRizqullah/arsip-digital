@@ -27,7 +27,12 @@ export async function callLLM(
         { role: "user", content: userPrompt },
       ],
       temperature: 0.2,
-      max_tokens: 1024,
+      // Increased from 1024 to give reasoning models enough budget to also
+      // emit actual content after their internal thinking tokens.
+      max_tokens: 4096,
+      // Ask the provider not to surface reasoning/thinking tokens in the
+      // response — they eat into max_tokens and can leave content empty.
+      include_reasoning: false,
     }),
   })
 
@@ -42,13 +47,28 @@ export async function callLLM(
     throw new Error("Invalid LLM response structure from OpenRouter")
   }
 
-  return data.choices[0].message.content as string
+  const message = data.choices[0].message
+
+  // Reasoning models (e.g. nemotron-ultra) sometimes return content = null
+  // when they exhaust the token budget on thinking. Fall back to the
+  // reasoning field so we can still extract the JSON they computed.
+  const content: string =
+    message.content ??
+    message.reasoning ??
+    ""
+
+  if (!content) {
+    throw new Error("LLM returned an empty response — token budget may be too low")
+  }
+
+  return content
 }
 
+// Category is intentionally excluded from AI suggestions.
+// It must be selected manually from the categories configured in /admin/categories.
 export async function suggestDocumentMetadata(ocrText: string): Promise<{
   title: string
   documentNumber: string
-  category: string
   year: string
   date: string
   applicantName: string
@@ -72,14 +92,13 @@ Balas HANYA dengan JSON berikut (tanpa markdown, tanpa penjelasan):
 {
   "title": "judul lengkap dokumen",
   "documentNumber": "nomor surat/dokumen",
-  "category": "kategori dokumen (contoh: Surat Ket. Domisili, Surat Ket. Usaha, SKTM, dll)",
   "year": "tahun 4 digit",
   "date": "tanggal surat dalam bahasa Indonesia",
   "applicantName": "nama pemohon/yang bersangkutan",
   "applicantNik": "nomor NIK 16 digit jika ada",
   "rtRw": "RT dan RW jika tersebut, format: RT XX / RW XX",
   "description": "ringkasan keperluan/isi surat dalam 1-2 kalimat",
-  "storageLocation": "Rak Digital / [tahun] / [kode kategori] / [nomor singkat]",
+  "storageLocation": "Rak Digital / [tahun] / [nomor singkat]",
   "tags": "tag relevan dipisah koma, maksimal 5 tag"
 }`
 
@@ -95,7 +114,6 @@ Balas HANYA dengan JSON berikut (tanpa markdown, tanpa penjelasan):
   return {
     title: parsed.title ?? "",
     documentNumber: parsed.documentNumber ?? "",
-    category: parsed.category ?? "",
     year: parsed.year ?? new Date().getFullYear().toString(),
     date: parsed.date ?? "",
     applicantName: parsed.applicantName ?? "",

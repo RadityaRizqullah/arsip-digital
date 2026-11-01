@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server"
 import pool, { ensureSchema } from "@/lib/db"
 import { generateEmbedding, buildDocumentText } from "@/lib/embedding"
+import { apiError, audit, requireUser } from "@/lib/auth"
 
 export interface SaveDocumentBody {
   title: string
   documentNumber: string
   category: string
+  classificationCode?: string
   year: string
   date: string
   fileType?: string
@@ -22,12 +24,15 @@ export interface SaveDocumentBody {
   ocrFullText?: string
   storageLocation: string
   ocrConfidence?: number
+  thumbnailUrl?: string | null
 }
 
 export async function POST(req: NextRequest) {
   try {
     await ensureSchema()
+    const user = await requireUser()
     const body: SaveDocumentBody = await req.json()
+    body.uploadedBy = user.name
 
     const requiredFields = ["title", "applicantName", "category", "year"] as const
     for (const field of requiredFields) {
@@ -71,22 +76,23 @@ export async function POST(req: NextRequest) {
     try {
       const result = await client.query(
         `INSERT INTO documents (
-          title, "documentNumber", category, year, date,
+          title, "documentNumber", category, "classificationCode", year, date,
           "fileType", "fileSize", "fileUrl", "storagePath", "uploadedBy", status,
           "applicantName", "applicantNik", "rtRw",
           description, tags, "ocrSnippet", "ocrFullText",
-          "storageLocation", "ocrConfidence", embedding
+          "storageLocation", "ocrConfidence", "thumbnailUrl", embedding
         ) VALUES (
           $1, $2, $3, $4, $5,
-          $6, $7, $8, $9, $10, 'archived',
-          $11, $12, $13,
-          $14, $15, $16, $17,
-          $18, $19, CASE WHEN $20::text IS NULL THEN NULL ELSE $20::vector END
+          $6, $7, $8, $9, $10, $11, 'archived',
+          $12, $13, $14,
+          $15, $16, $17, $18,
+          $19, $20, $21, CASE WHEN $22::text IS NULL THEN NULL ELSE $22::vector END
         ) RETURNING id, "createdAt"`,
         [
           body.title,
           body.documentNumber ?? "",
           body.category,
+          body.classificationCode ?? "",
           parseInt(body.year, 10) || 0,
           body.date ?? "",
           body.fileType ?? "PDF",
@@ -103,10 +109,12 @@ export async function POST(req: NextRequest) {
           body.ocrFullText ?? null,
           body.storageLocation ?? "",
           body.ocrConfidence ?? 0,
+          body.thumbnailUrl ?? null,
           vectorStr,
         ]
       )
 
+      await audit(user, "upload", "Unggah Arsip Digital", body.title, "Dokumen dan metadata berhasil diarsipkan", req)
       return NextResponse.json({
         success: true,
         id: result.rows[0].id,
@@ -116,23 +124,21 @@ export async function POST(req: NextRequest) {
       client.release()
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 }
-    )
+    return apiError(error)
   }
 }
 
 export async function GET(req: NextRequest) {
   try {
     await ensureSchema()
+    const user = await requireUser()
     const { searchParams } = new URL(req.url)
     const category = searchParams.get("category")
     const year = searchParams.get("year")
     const status = searchParams.get("status")
     const search = searchParams.get("search")
     const uploadedBy = searchParams.get("uploadedBy")
+    const mine = searchParams.get("mine")
     const limit = Math.min(parseInt(searchParams.get("limit") ?? "50", 10), 200)
     const offset = parseInt(searchParams.get("offset") ?? "0", 10)
 
@@ -155,7 +161,11 @@ export async function GET(req: NextRequest) {
       params.push(status)
       paramIdx++
     }
-    if (uploadedBy) {
+    if (mine === "1") {
+      conditions.push(`"uploadedBy" = $${paramIdx}`)
+      params.push(user.name)
+      paramIdx++
+    } else if (uploadedBy) {
       conditions.push(`"uploadedBy" = $${paramIdx}`)
       params.push(uploadedBy)
       paramIdx++
@@ -175,11 +185,11 @@ export async function GET(req: NextRequest) {
     const client = await pool.connect()
     try {
       const result = await client.query(
-        `SELECT id, title, "documentNumber", category, year, date,
+        `SELECT id, title, "documentNumber", category, "classificationCode", year, date,
                 "fileType", "fileSize", "fileUrl", "storagePath", "uploadedBy", status,
                 "applicantName", "applicantNik", "rtRw",
                 "verifiedBy", version, description, tags, "ocrSnippet",
-                "storageLocation", "ocrConfidence", "createdAt", "updatedAt"
+                "storageLocation", "ocrConfidence", "thumbnailUrl", "createdAt", "updatedAt"
          FROM documents
          ${whereClause}
          ORDER BY "createdAt" DESC

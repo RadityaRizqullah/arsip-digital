@@ -29,3 +29,5 @@ next-env.d.ts
 
 .venv-ocr
 /uploads/
+
+python/__pycache__/

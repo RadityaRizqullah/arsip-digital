@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { AdminSidebar } from "@/components/admin/admin-sidebar"
 import { AdminHeader } from "@/components/admin/admin-header"
 import {
@@ -28,55 +28,109 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { MOCK_TRASH_DOCUMENTS, type TrashDocument } from "@/lib/mock-data"
 import { useToast } from "@/hooks/use-toast"
-import Link from "next/link"
+
+interface TrashDocument {
+  id: string
+  title: string
+  documentNumber: string
+  category: string
+  deletedAt: string
+  deletedBy: string
+  reason: string
+  originalDate: string
+  fileSize: string
+  fileType: "PDF" | "JPG" | "PNG"
+}
 
 export default function AdminTrashPage() {
   const { toast } = useToast()
-  const [trashDocs, setTrashDocs] = useState<TrashDocument[]>(MOCK_TRASH_DOCUMENTS)
+  const [trashDocs, setTrashDocs] = useState<TrashDocument[]>([])
   const [searchQuery, setSearchQuery] = useState("")
+  const [loading, setLoading] = useState(true)
 
-  // Modals state
   const [restoreTarget, setRestoreTarget] = useState<TrashDocument | null>(null)
   const [permanentTarget, setPermanentTarget] = useState<TrashDocument | null>(null)
   const [isEmptyTrashOpen, setIsEmptyTrashOpen] = useState(false)
 
-  // Handle Restore
-  const handleConfirmRestore = () => {
+  useEffect(() => {
+    loadTrash()
+  }, [])
+
+  const loadTrash = async () => {
+    setLoading(true)
+    try {
+      const res = await fetch("/api/trash")
+      const data = await res.json()
+      if (data.success) {
+        setTrashDocs(data.trash.map((d: any) => ({
+          id: d.id,
+          title: d.title,
+          documentNumber: d["documentNumber"],
+          category: d.category,
+          deletedAt: new Date(d["deletedAt"]).toLocaleString("id-ID"),
+          deletedBy: d["deletedBy"] ?? "Sistem",
+          reason: d["deleteReason"] || "Tidak ada catatan",
+          originalDate: new Date(d["createdAt"]).toLocaleDateString("id-ID"),
+          fileSize: d["fileSize"] || "-",
+          fileType: (d["fileType"] as "PDF" | "JPG" | "PNG") || "PDF",
+        })))
+      }
+    } catch (e) {
+      toast({ variant: "destructive", title: "Gagal memuat trash", description: "Silakan coba lagi." })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleRestore = async () => {
     if (!restoreTarget) return
-
-    setTrashDocs((prev) => prev.filter((d) => d.id !== restoreTarget.id))
-    toast({
-      title: "Dokumen Berhasil Dipulihkan",
-      description: `Arsip "${restoreTarget.title}" (${restoreTarget.documentNumber}) telah dikembalikan ke daftar arsip aktif.`,
-    })
-    setRestoreTarget(null)
+    try {
+      await fetch("/api/trash", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: restoreTarget.id }),
+      })
+      toast({ title: "Dokumen Berhasil Dipulihkan", description: `Arsip "${restoreTarget.title}" telah dikembalikan.` })
+      setRestoreTarget(null)
+      loadTrash()
+    } catch {
+      toast({ variant: "destructive", title: "Gagal memulihkan", description: "Silakan coba lagi." })
+    }
   }
 
-  // Handle Permanent Delete
-  const handleConfirmPermanentDelete = () => {
+  const handlePermanentDelete = async () => {
     if (!permanentTarget) return
-
-    setTrashDocs((prev) => prev.filter((d) => d.id !== permanentTarget.id))
-    toast({
-      variant: "destructive",
-      title: "Dokumen Dihapus Permanen",
-      description: `Berkas "${permanentTarget.title}" dan rekaman fisik digital telah dimusnahkan secara permanen dari server.`,
-    })
-    setPermanentTarget(null)
+    try {
+      await fetch("/api/trash", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: permanentTarget.id }),
+      })
+      toast({ variant: "destructive", title: "Dokumen Dihapus Permanen", description: `Berkas "${permanentTarget.title}" telah dimusnahkan.` })
+      setPermanentTarget(null)
+      loadTrash()
+    } catch {
+      toast({ variant: "destructive", title: "Gagal menghapus", description: "Silakan coba lagi." })
+    }
   }
 
-  // Handle Empty Trash
-  const handleConfirmEmptyTrash = () => {
-    const count = trashDocs.length
-    setTrashDocs([])
-    setIsEmptyTrashOpen(false)
-    toast({
-      variant: "destructive",
-      title: "Tempat Sampah Dikosongkan",
-      description: `Sebanyak ${count} berkas arsip telah dimusnahkan secara permanen.`,
-    })
+  const handleEmptyTrash = async () => {
+    try {
+      const docsToDeleted = trashDocs.map((d) => ({ id: d.id }))
+      for (const d of docsToDeleted) {
+        await fetch("/api/trash", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: d.id }),
+        })
+      }
+      toast({ variant: "destructive", title: "Tempat Sampah Dikosongkan", description: `Semua berkas telah dimusnahkan.` })
+      setIsEmptyTrashOpen(false)
+      loadTrash()
+    } catch {
+      toast({ variant: "destructive", title: "Gagal mengosongkan", description: "Silakan coba lagi." })
+    }
   }
 
   const filteredTrash = trashDocs.filter((d) =>
@@ -111,20 +165,16 @@ export default function AdminTrashPage() {
           }
         />
 
-        {/* Informative Alert Banner */}
         <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 mb-5 flex items-start gap-3">
           <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <div className="text-xs space-y-0.5">
-            <p className="font-bold text-amber-900 dark:text-amber-200">
-              Perhatian Kebijakan Retensi Berkas Terhapus
-            </p>
+            <p className="font-bold text-amber-900 dark:text-amber-200">Perhatian Kebijakan Retensi Berkas Terhapus</p>
             <p className="text-muted-foreground leading-relaxed">
               Dokumen dalam tempat sampah akan otomatis diarsipkan dalam masa karantina 30 hari sebelum dapat dimusnahkan permanen sesuai prosedur kearsipan digital Pemda.
             </p>
           </div>
         </div>
 
-        {/* Search Bar */}
         <Card className="border border-border/80 shadow-xs bg-card mb-5">
           <CardContent className="p-3 sm:p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-md">
@@ -143,18 +193,17 @@ export default function AdminTrashPage() {
           </CardContent>
         </Card>
 
-        {/* Trash Documents List / Table */}
         <Card className="border border-border/80 shadow-xs bg-card">
           <CardContent className="p-0">
-            {filteredTrash.length === 0 ? (
+            {loading ? (
+              <div className="py-16 text-center text-xs text-muted-foreground">Memuat...</div>
+            ) : filteredTrash.length === 0 ? (
               <div className="text-center py-16 px-4">
                 <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mx-auto mb-3 text-muted-foreground">
                   <Trash2 className="w-6 h-6" />
                 </div>
                 <h3 className="text-sm font-bold text-foreground">Tempat Sampah Kosong</h3>
-                <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
-                  Tidak ada dokumen arsip yang sedang berada di tempat sampah saat ini.
-                </p>
+                <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">Tidak ada dokumen arsip yang sedang berada di tempat sampah saat ini.</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -173,48 +222,20 @@ export default function AdminTrashPage() {
                     {filteredTrash.map((doc) => (
                       <tr key={doc.id} className="hover:bg-muted/30 transition-colors">
                         <td className="px-4 py-3">
-                          <div className="font-semibold text-foreground max-w-xs truncate" title={doc.title}>
-                            {doc.title}
-                          </div>
-                          <div className="text-[11px] font-mono text-muted-foreground mt-0.5">
-                            {doc.documentNumber} ({doc.fileSize})
-                          </div>
+                          <div className="font-semibold text-foreground max-w-xs truncate" title={doc.title}>{doc.title}</div>
+                          <div className="text-[11px] font-mono text-muted-foreground mt-0.5">{doc.documentNumber} ({doc.fileSize})</div>
                         </td>
-                        <td className="px-3 py-3">
-                          <Badge variant="outline" className="text-[10px] bg-secondary text-foreground">
-                            {doc.category}
-                          </Badge>
-                        </td>
-                        <td className="px-3 py-3 whitespace-nowrap text-muted-foreground font-mono text-[11px]">
-                          {doc.deletedAt}
-                        </td>
-                        <td className="px-3 py-3 text-foreground font-medium">
-                          {doc.deletedBy}
-                        </td>
-                        <td className="px-3 py-3">
-                          <p className="text-[11px] text-muted-foreground line-clamp-1 max-w-xs italic" title={doc.reason}>
-                            &quot;{doc.reason}&quot;
-                          </p>
-                        </td>
+                        <td className="px-3 py-3"><Badge variant="outline" className="text-[10px] bg-secondary text-foreground">{doc.category}</Badge></td>
+                        <td className="px-3 py-3 whitespace-nowrap text-muted-foreground font-mono text-[11px]">{doc.deletedAt}</td>
+                        <td className="px-3 py-3 text-foreground font-medium">{doc.deletedBy}</td>
+                        <td className="px-3 py-3"><p className="text-[11px] text-muted-foreground line-clamp-1 max-w-xs italic" title={doc.reason}>&quot;{doc.reason}&quot;</p></td>
                         <td className="px-4 py-3 text-right">
                           <div className="flex items-center justify-end gap-1.5">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="h-7 text-[11px] border-emerald-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 rounded-lg gap-1"
-                              onClick={() => setRestoreTarget(doc)}
-                            >
-                              <RotateCcw className="w-3 h-3" />
-                              Pulihkan
+                            <Button variant="outline" size="sm" className="h-7 text-[11px] border-emerald-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 rounded-lg gap-1" onClick={() => setRestoreTarget(doc)}>
+                              <RotateCcw className="w-3 h-3" /> Pulihkan
                             </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-7 text-[11px] text-destructive hover:bg-destructive/10 rounded-lg gap-1"
-                              onClick={() => setPermanentTarget(doc)}
-                            >
-                              <Trash2 className="w-3 h-3" />
-                              Hapus Permanen
+                            <Button variant="ghost" size="sm" className="h-7 text-[11px] text-destructive hover:bg-destructive/10 rounded-lg gap-1" onClick={() => setPermanentTarget(doc)}>
+                              <Trash2 className="w-3 h-3" /> Hapus Permanen
                             </Button>
                           </div>
                         </td>
@@ -227,44 +248,26 @@ export default function AdminTrashPage() {
           </CardContent>
         </Card>
 
-        {/* Modal 1: Restore Confirmation */}
         <Dialog open={!!restoreTarget} onOpenChange={(open) => !open && setRestoreTarget(null)}>
           <DialogContent className="sm:max-w-md rounded-2xl">
             <DialogHeader>
               <DialogTitle className="text-base font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
-                <RotateCcw className="w-5 h-5" />
-                Pulihkan Dokumen Arsip?
+                <RotateCcw className="w-5 h-5" /> Pulihkan Dokumen Arsip?
               </DialogTitle>
-              <DialogDescription className="text-xs">
-                Dokumen akan dikembalikan ke daftar arsip aktif dan dapat diakses kembali oleh seluruh staf pelayanan.
-              </DialogDescription>
+              <DialogDescription className="text-xs">Dokumen akan dikembalikan ke daftar arsip aktif dan dapat diakses kembali oleh seluruh staf pelayanan.</DialogDescription>
             </DialogHeader>
 
             {restoreTarget && (
               <div className="space-y-3 pt-2 text-xs">
                 <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-foreground">
                   <p className="font-bold text-xs">{restoreTarget.title}</p>
-                  <p className="text-[11px] font-mono text-muted-foreground mt-0.5">
-                    {restoreTarget.documentNumber}
-                  </p>
+                  <p className="text-[11px] font-mono text-muted-foreground mt-0.5">{restoreTarget.documentNumber}</p>
                 </div>
 
                 <DialogFooter className="pt-2 gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setRestoreTarget(null)}
-                    className="rounded-xl text-xs"
-                  >
-                    Batal
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={handleConfirmRestore}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs gap-1.5"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    Ya, Pulihkan Sekarang
+                  <Button variant="outline" size="sm" onClick={() => setRestoreTarget(null)} className="rounded-xl text-xs">Batal</Button>
+                  <Button size="sm" onClick={handleRestore} className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs gap-1.5">
+                    <RotateCcw className="w-3.5 h-3.5" /> Ya, Pulihkan Sekarang
                   </Button>
                 </DialogFooter>
               </div>
@@ -272,45 +275,26 @@ export default function AdminTrashPage() {
           </DialogContent>
         </Dialog>
 
-        {/* Modal 2: Permanent Delete Confirmation */}
         <Dialog open={!!permanentTarget} onOpenChange={(open) => !open && setPermanentTarget(null)}>
           <DialogContent className="sm:max-w-md rounded-2xl">
             <DialogHeader>
               <DialogTitle className="text-base font-bold text-destructive flex items-center gap-2">
-                <AlertTriangle className="w-5 h-5" />
-                Hapus Permanen Dokumen Ini?
+                <AlertTriangle className="w-5 h-5" /> Hapus Permanen Dokumen Ini?
               </DialogTitle>
-              <DialogDescription className="text-xs">
-                Tindakan ini bersifat permanen dan tidak dapat dibatalkan. Berkas digital dan riwayat OCR akan dihapus sepenuhnya dari server.
-              </DialogDescription>
+              <DialogDescription className="text-xs">Tindakan ini bersifat permanen dan tidak dapat dibatalkan. Berkas digital dan riwayat OCR akan dihapus sepenuhnya dari server.</DialogDescription>
             </DialogHeader>
 
             {permanentTarget && (
               <div className="space-y-3 pt-2 text-xs">
                 <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-foreground">
                   <p className="font-bold text-xs">{permanentTarget.title}</p>
-                  <p className="text-[11px] font-mono text-muted-foreground mt-0.5">
-                    {permanentTarget.documentNumber}
-                  </p>
+                  <p className="text-[11px] font-mono text-muted-foreground mt-0.5">{permanentTarget.documentNumber}</p>
                 </div>
 
                 <DialogFooter className="pt-2 gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setPermanentTarget(null)}
-                    className="rounded-xl text-xs"
-                  >
-                    Batal
-                  </Button>
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    onClick={handleConfirmPermanentDelete}
-                    className="rounded-xl text-xs gap-1.5"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Ya, Hapus Permanen
+                  <Button variant="outline" size="sm" onClick={() => setPermanentTarget(null)} className="rounded-xl text-xs">Batal</Button>
+                  <Button variant="destructive" size="sm" onClick={handlePermanentDelete} className="rounded-xl text-xs gap-1.5">
+                    <Trash2 className="w-3.5 h-3.5" /> Ya, Hapus Permanen
                   </Button>
                 </DialogFooter>
               </div>
@@ -318,36 +302,19 @@ export default function AdminTrashPage() {
           </DialogContent>
         </Dialog>
 
-        {/* Modal 3: Empty Trash Confirmation */}
         <Dialog open={isEmptyTrashOpen} onOpenChange={setIsEmptyTrashOpen}>
           <DialogContent className="sm:max-w-md rounded-2xl">
             <DialogHeader>
               <DialogTitle className="text-base font-bold text-destructive flex items-center gap-2">
-                <Flame className="w-5 h-5" />
-                Kosongkan Seluruh Tempat Sampah?
+                <Flame className="w-5 h-5" /> Kosongkan Seluruh Tempat Sampah?
               </DialogTitle>
-              <DialogDescription className="text-xs">
-                Anda akan menghapus secara permanen seluruh ({trashDocs.length}) berkas yang ada di tempat sampah. Seluruh data tidak dapat dipulihkan kembali.
-              </DialogDescription>
+              <DialogDescription className="text-xs">Anda akan menghapus secara permanen seluruh ({trashDocs.length}) berkas yang ada di tempat sampah. Seluruh data tidak dapat dipulihkan kembali.</DialogDescription>
             </DialogHeader>
 
             <DialogFooter className="pt-3 gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setIsEmptyTrashOpen(false)}
-                className="rounded-xl text-xs"
-              >
-                Batal
-              </Button>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={handleConfirmEmptyTrash}
-                className="rounded-xl text-xs gap-1.5"
-              >
-                <Flame className="w-3.5 h-3.5" />
-                Hapus Semua Sekarang
+              <Button variant="outline" size="sm" onClick={() => setIsEmptyTrashOpen(false)} className="rounded-xl text-xs">Batal</Button>
+              <Button variant="destructive" size="sm" onClick={handleEmptyTrash} className="rounded-xl text-xs gap-1.5">
+                <Flame className="w-3.5 h-3.5" /> Hapus Semua Sekarang
               </Button>
             </DialogFooter>
           </DialogContent>

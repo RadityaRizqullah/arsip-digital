@@ -67,3 +67,35 @@ def render_pdf_page_as_image(file_bytes: bytes, page_index: int = 0, dpi: int = 
     png_bytes = pix.tobytes("png")
     doc.close()
     return png_bytes
+
+
+def render_pdf_thumbnail(file_bytes: bytes, max_width: int = 400, quality: int = 85) -> bytes:
+    """
+    Render page 0 of a PDF and return it as a JPEG thumbnail.
+
+    Renders at 150 DPI for a good quality/size tradeoff, then downscales
+    to *max_width* pixels wide (preserving aspect ratio) before JPEG encoding.
+    """
+    from PIL import Image  # Pillow — already in requirements.txt
+
+    doc = fitz.open(stream=file_bytes, filetype="pdf")
+    if len(doc) == 0:
+        doc.close()
+        raise ValueError("PDF has no pages")
+
+    page = doc[0]
+    mat = fitz.Matrix(150 / 72, 150 / 72)  # 150 DPI
+    pix = page.get_pixmap(matrix=mat)
+    doc.close()
+
+    # Convert pixmap to PIL Image (pixmap.samples is raw RGB bytes)
+    img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+
+    # Downscale if wider than max_width, preserving aspect ratio
+    if img.width > max_width:
+        ratio = max_width / img.width
+        img = img.resize((max_width, int(img.height * ratio)), Image.LANCZOS)
+
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=quality, optimize=True)
+    return buf.getvalue()

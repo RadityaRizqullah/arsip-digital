@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import pool, { ensureSchema } from "@/lib/db"
 import fs from "fs"
 import path from "path"
+import { apiError, audit, requireUser } from "@/lib/auth"
 
 export async function GET(
   req: NextRequest,
@@ -9,6 +10,7 @@ export async function GET(
 ) {
   try {
     await ensureSchema()
+    await requireUser()
     const { id } = await params
 
     const client = await pool.connect()
@@ -21,7 +23,7 @@ export async function GET(
           "applicantName", "applicantNik", "rtRw",
           "verifiedBy", version, description,
           "ocrConfidence", tags, "ocrSnippet", "ocrFullText",
-          "storageLocation", "createdAt", "updatedAt"
+          "storageLocation", "thumbnailUrl", "createdAt", "updatedAt"
         FROM documents WHERE id = $1`,
         [id]
       )
@@ -35,8 +37,7 @@ export async function GET(
       client.release()
     }
   } catch (err) {
-    console.error("[documents/id GET] error:", err)
-    return NextResponse.json({ success: false, error: "Gagal memuat dokumen." }, { status: 500 })
+    return apiError(err)
   }
 }
 
@@ -46,12 +47,13 @@ export async function DELETE(
 ) {
   try {
     await ensureSchema()
+    const user = await requireUser()
     const { id } = await params
 
     const client = await pool.connect()
     try {
       const result = await client.query(
-        `SELECT id, "storagePath" FROM documents WHERE id = $1`,
+        `SELECT id, "storagePath", title FROM documents WHERE id = $1`,
         [id]
       )
 
@@ -69,13 +71,13 @@ export async function DELETE(
       }
 
       await client.query(`DELETE FROM documents WHERE id = $1`, [id])
+      await audit(user, "delete", "Menghapus Dokumen", doc.title, "Dokumen dihapus secara permanen", req)
 
       return NextResponse.json({ success: true })
     } finally {
       client.release()
     }
   } catch (err) {
-    console.error("[documents/id DELETE] error:", err)
-    return NextResponse.json({ success: false, error: "Gagal menghapus dokumen." }, { status: 500 })
+    return apiError(err)
   }
 }

@@ -1,14 +1,34 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { LogOut, ShieldAlert } from "lucide-react"
+import { LogOut } from "lucide-react"
 import { Sidebar } from "@/components/dashboard/sidebar"
 import { Header } from "@/components/dashboard/header"
 
 export default function LogoutPage() {
   const router = useRouter()
+  const [userName, setUserName] = useState<string | null>(null)
+  const [isLoggingOut, setIsLoggingOut] = useState(false)
+
+  useEffect(() => {
+    fetch("/api/me")
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.success) setUserName(data.user.name)
+      })
+      .catch(() => {})
+  }, [])
+
+  const handleLogout = async () => {
+    setIsLoggingOut(true)
+    try {
+      await fetch("/api/auth/logout", { method: "POST" })
+    } catch (_) {}
+    router.push("/login")
+  }
 
   return (
     <div className="flex min-h-screen bg-background w-full">
@@ -32,7 +52,8 @@ export default function LogoutPage() {
             <div className="space-y-1.5">
               <h2 className="text-xl font-bold text-foreground">Keluar dari E-Arsip?</h2>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Anda akan mengakhiri sesi kerja sebagai <strong>Budi Santoso, S.Sos</strong>. Pastikan tidak ada berkas scan yang belum selesai diunggah.
+                Anda akan mengakhiri sesi kerja sebagai{" "}
+                <strong>{userName ?? "..."}</strong>. Pastikan tidak ada berkas scan yang belum selesai diunggah.
               </p>
             </div>
             <div className="flex gap-3 pt-2">
@@ -45,9 +66,10 @@ export default function LogoutPage() {
               </Button>
               <Button
                 className="flex-1 rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90 text-xs font-bold"
-                onClick={() => router.push("/login")}
+                onClick={handleLogout}
+                disabled={isLoggingOut}
               >
-                Ya, Keluar
+                {isLoggingOut ? "Keluar..." : "Ya, Keluar"}
               </Button>
             </div>
           </Card>

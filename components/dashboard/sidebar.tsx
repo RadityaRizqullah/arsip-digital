@@ -15,7 +15,7 @@ import {
   ArrowRight,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 
@@ -36,6 +36,16 @@ const generalItems = [
 export function Sidebar() {
   const [hoveredItem, setHoveredItem] = useState<string | null>(null)
   const pathname = usePathname()
+  const [userRole, setUserRole] = useState<string | null>(null)
+
+  useEffect(() => {
+    fetch("/api/me")
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.success) setUserRole(data.user.role)
+      })
+      .catch(() => {})
+  }, [])
 
   const isItemActive = (href: string) => {
     if (href === "/") return pathname === "/"
@@ -140,22 +150,24 @@ export function Sidebar() {
       </div>
 
       {/* Admin Switch Card */}
-      <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 mb-4">
-        <div className="flex items-center gap-1.5 mb-1">
-          <Shield className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
-          <span className="text-xs font-bold text-foreground">Portal Admin</span>
+      {userRole === "admin" && (
+        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 mb-4">
+          <div className="flex items-center gap-1.5 mb-1">
+            <Shield className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
+            <span className="text-xs font-bold text-foreground">Portal Admin</span>
+          </div>
+          <p className="text-[11px] text-muted-foreground mb-2 leading-snug">
+            Kelola arsip, kategori, pegawai & log audit sistem.
+          </p>
+          <Link
+            href="/admin"
+            className="flex items-center justify-center gap-1.5 w-full py-1.5 px-3 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors"
+          >
+            <span>Buka Panel Admin</span>
+            <ArrowRight className="w-3 h-3" />
+          </Link>
         </div>
-        <p className="text-[11px] text-muted-foreground mb-2 leading-snug">
-          Kelola arsip, kategori, pegawai & log audit sistem.
-        </p>
-        <Link
-          href="/admin"
-          className="flex items-center justify-center gap-1.5 w-full py-1.5 px-3 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors"
-        >
-          <span>Buka Panel Admin</span>
-          <ArrowRight className="w-3 h-3" />
-        </Link>
-      </div>
+      )}
 
       {/* Storage Capacity Mini Card */}
       <div className="mt-auto pt-2 border-t border-border">

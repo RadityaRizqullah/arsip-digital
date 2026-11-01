@@ -1,17 +1,14 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { AdminSidebar } from "@/components/admin/admin-sidebar"
 import { AdminHeader } from "@/components/admin/admin-header"
 import {
   ShieldCheck,
   Search,
   Filter,
-  Download,
   Calendar,
   User,
-  Clock,
-  Laptop,
   CheckCircle2,
   AlertTriangle,
   Info,
@@ -39,18 +36,64 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { MOCK_AUDIT_LOG_ITEMS, type AuditLogItem } from "@/lib/mock-data"
 import { useToast } from "@/hooks/use-toast"
+
+interface AuditLog {
+  id: string
+  timestamp: string
+  user: string
+  role: string
+  ipAddress: string
+  actionType: string
+  actionName: string
+  targetResource: string
+  details: string
+  status: "SUCCESS" | "WARNING" | "INFO"
+}
 
 export default function AdminAuditLogPage() {
   const { toast } = useToast()
-  const [logs, setLogs] = useState<AuditLogItem[]>(MOCK_AUDIT_LOG_ITEMS)
+  const [logs, setLogs] = useState<AuditLog[]>([])
+  const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
   const [actionTypeFilter, setActionTypeFilter] = useState<string>("all")
   const [userFilter, setUserFilter] = useState<string>("all")
 
-  // Inspector Modal State
-  const [selectedLog, setSelectedLog] = useState<AuditLogItem | null>(null)
+  const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null)
+
+  useEffect(() => {
+    loadLogs()
+  }, [])
+
+  const loadLogs = async () => {
+    setLoading(true)
+    try {
+      const params = new URLSearchParams()
+      if (searchQuery) params.set("search", searchQuery)
+      if (actionTypeFilter !== "all") params.set("actionType", actionTypeFilter)
+      if (userFilter !== "all") params.set("user", userFilter)
+      const res = await fetch(`/api/audit-logs?${params.toString()}`)
+      const data = await res.json()
+      if (data.success) {
+        setLogs(data.logs.map((l: any) => ({
+          id: String(l.id),
+          timestamp: new Date(l["createdAt"]).toLocaleString("id-ID"),
+          user: l["userName"],
+          role: l.role,
+          ipAddress: l["ipAddress"],
+          actionType: l["actionType"],
+          actionName: l["actionName"],
+          targetResource: l["targetResource"],
+          details: l.details,
+          status: l.status as "SUCCESS" | "WARNING" | "INFO",
+        })))
+      }
+    } catch (e) {
+      toast({ variant: "destructive", title: "Gagal memuat log audit", description: "Silakan coba lagi." })
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const handleExportCSV = () => {
     toast({
@@ -75,12 +118,11 @@ export default function AdminAuditLogPage() {
       log.ipAddress.includes(searchQuery)
 
     const matchAction = actionTypeFilter === "all" || log.actionType === actionTypeFilter
-    const matchUser = userFilter === "all" || log.user.includes(userFilter)
+    const matchUser = userFilter === "all" || log.user.toLowerCase().includes(userFilter.toLowerCase())
 
     return matchSearch && matchAction && matchUser
   })
 
-  // Unique users for dropdown
   const uniqueUsers = Array.from(new Set(logs.map((l) => l.user.split(",")[0])))
 
   return (
@@ -117,7 +159,6 @@ export default function AdminAuditLogPage() {
           }
         />
 
-        {/* Filter Bar */}
         <Card className="border border-border/80 shadow-xs bg-card mb-5">
           <CardContent className="p-3 sm:p-4 space-y-3">
             <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
@@ -176,6 +217,7 @@ export default function AdminAuditLogPage() {
                     setSearchQuery("")
                     setActionTypeFilter("all")
                     setUserFilter("all")
+                    loadLogs()
                   }}
                   className="h-7 text-xs text-destructive hover:bg-destructive/10 p-1"
                 >
@@ -187,120 +229,130 @@ export default function AdminAuditLogPage() {
           </CardContent>
         </Card>
 
-        {/* Audit Log Table */}
         <Card className="border border-border/80 shadow-xs bg-card">
           <CardContent className="p-0">
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-muted/60 text-muted-foreground border-b border-border">
-                  <tr>
-                    <th className="px-4 py-3 font-semibold">Waktu & Tanggal</th>
-                    <th className="px-3 py-3 font-semibold">Pegawai & Peran</th>
-                    <th className="px-3 py-3 font-semibold">Jenis Aktivitas</th>
-                    <th className="px-3 py-3 font-semibold">Target Dokumen / Sumber Daya</th>
-                    <th className="px-3 py-3 font-semibold">Alamat IP</th>
-                    <th className="px-3 py-3 font-semibold">Status</th>
-                    <th className="px-4 py-3 font-semibold text-right">Detail</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/60">
-                  {filteredLogs.map((log) => (
-                    <tr key={log.id} className="hover:bg-muted/30 transition-colors">
-                      <td className="px-4 py-3 whitespace-nowrap font-mono text-[11px] text-muted-foreground">
-                        {log.timestamp}
-                      </td>
-                      <td className="px-3 py-3">
-                        <div className="font-semibold text-foreground">{log.user}</div>
-                        <div className="text-[10px] text-muted-foreground">{log.role}</div>
-                      </td>
-                      <td className="px-3 py-3">
-                        {log.actionType === "upload" && (
-                          <Badge className="bg-primary/10 text-primary border-primary/20 text-[10px]">
-                            Unggah Arsip
-                          </Badge>
-                        )}
-                        {log.actionType === "edit" && (
-                          <Badge className="bg-blue-500/10 text-blue-700 border-blue-500/20 text-[10px]">
-                            Ubah Data
-                          </Badge>
-                        )}
-                        {log.actionType === "download" && (
-                          <Badge className="bg-indigo-500/10 text-indigo-700 border-indigo-500/20 text-[10px]">
-                            Unduh Berkas
-                          </Badge>
-                        )}
-                        {log.actionType === "delete" && (
-                          <Badge className="bg-destructive/10 text-destructive border-destructive/20 text-[10px]">
-                            Hapus Berkas
-                          </Badge>
-                        )}
-                        {log.actionType === "restore" && (
-                          <Badge className="bg-emerald-500/10 text-emerald-700 border-emerald-500/20 text-[10px]">
-                            Pulihkan Arsip
-                          </Badge>
-                        )}
-                        {log.actionType === "login" && (
-                          <Badge className="bg-secondary text-foreground text-[10px]">
-                            Login Pegawai
-                          </Badge>
-                        )}
-                        {log.actionType === "user_management" && (
-                          <Badge className="bg-purple-500/10 text-purple-700 border-purple-500/20 text-[10px]">
-                            Hak Akses
-                          </Badge>
-                        )}
-                      </td>
-                      <td className="px-3 py-3">
-                        <div className="font-medium text-foreground max-w-xs truncate" title={log.targetResource}>
-                          {log.targetResource}
-                        </div>
-                        <div className="text-[11px] text-muted-foreground line-clamp-1 max-w-xs mt-0.5">
-                          {log.details}
-                        </div>
-                      </td>
-                      <td className="px-3 py-3 font-mono text-[11px] text-muted-foreground">
-                        {log.ipAddress}
-                      </td>
-                      <td className="px-3 py-3">
-                        {log.status === "SUCCESS" && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
-                            <CheckCircle2 className="w-3 h-3" />
-                            Sukses
-                          </span>
-                        )}
-                        {log.status === "WARNING" && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded-full">
-                            <AlertTriangle className="w-3 h-3" />
-                            Peringatan
-                          </span>
-                        )}
-                        {log.status === "INFO" && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-600 bg-blue-500/10 px-2 py-0.5 rounded-full">
-                            <Info className="w-3 h-3" />
-                            Info
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="w-7 h-7 hover:bg-secondary rounded-lg"
-                          title="Inspeksi Detail Log"
-                          onClick={() => setSelectedLog(log)}
-                        >
-                          <Eye className="w-3.5 h-3.5 text-muted-foreground" />
-                        </Button>
-                      </td>
+            {loading ? (
+              <div className="py-16 text-center text-xs text-muted-foreground">Memuat...</div>
+            ) : filteredLogs.length === 0 ? (
+              <div className="text-center py-16 px-4">
+                <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mx-auto mb-3 text-muted-foreground">
+                  <ShieldCheck className="w-6 h-6" />
+                </div>
+                <h3 className="text-sm font-bold text-foreground">Log Audit Kosong</h3>
+                <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">Belum ada aktivitas yang tercatat dalam sistem saat ini.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-muted/60 text-muted-foreground border-b border-border">
+                    <tr>
+                      <th className="px-4 py-3 font-semibold">Waktu & Tanggal</th>
+                      <th className="px-3 py-3 font-semibold">Pegawai & Peran</th>
+                      <th className="px-3 py-3 font-semibold">Jenis Aktivitas</th>
+                      <th className="px-3 py-3 font-semibold">Target Dokumen / Sumber Daya</th>
+                      <th className="px-3 py-3 font-semibold">Alamat IP</th>
+                      <th className="px-3 py-3 font-semibold">Status</th>
+                      <th className="px-4 py-3 font-semibold text-right">Detail</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {filteredLogs.map((log) => (
+                      <tr key={log.id} className="hover:bg-muted/30 transition-colors">
+                        <td className="px-4 py-3 whitespace-nowrap font-mono text-[11px] text-muted-foreground">
+                          {log.timestamp}
+                        </td>
+                        <td className="px-3 py-3">
+                          <div className="font-semibold text-foreground">{log.user}</div>
+                          <div className="text-[10px] text-muted-foreground">{log.role}</div>
+                        </td>
+                        <td className="px-3 py-3">
+                          {log.actionType === "upload" && (
+                            <Badge className="bg-primary/10 text-primary border-primary/20 text-[10px]">
+                              Unggah Arsip
+                            </Badge>
+                          )}
+                          {log.actionType === "edit" && (
+                            <Badge className="bg-blue-500/10 text-blue-700 border-blue-500/20 text-[10px]">
+                              Ubah Data
+                            </Badge>
+                          )}
+                          {log.actionType === "download" && (
+                            <Badge className="bg-indigo-500/10 text-indigo-700 border-indigo-500/20 text-[10px]">
+                              Unduh Berkas
+                            </Badge>
+                          )}
+                          {log.actionType === "delete" && (
+                            <Badge className="bg-destructive/10 text-destructive border-destructive/20 text-[10px]">
+                              Hapus Berkas
+                            </Badge>
+                          )}
+                          {log.actionType === "restore" && (
+                            <Badge className="bg-emerald-500/10 text-emerald-700 border-emerald-500/20 text-[10px]">
+                              Pulihkan Arsip
+                            </Badge>
+                          )}
+                          {log.actionType === "login" && (
+                            <Badge className="bg-secondary text-foreground text-[10px]">
+                              Login Pegawai
+                            </Badge>
+                          )}
+                          {log.actionType === "user_management" && (
+                            <Badge className="bg-purple-500/10 text-purple-700 border-purple-500/20 text-[10px]">
+                              Hak Akses
+                            </Badge>
+                          )}
+                        </td>
+                        <td className="px-3 py-3">
+                          <div className="font-medium text-foreground max-w-xs truncate" title={log.targetResource}>
+                            {log.targetResource}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground line-clamp-1 max-w-xs mt-0.5">
+                            {log.details}
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 font-mono text-[11px] text-muted-foreground">
+                          {log.ipAddress}
+                        </td>
+                        <td className="px-3 py-3">
+                          {log.status === "SUCCESS" && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+                              <CheckCircle2 className="w-3 h-3" />
+                              Sukses
+                            </span>
+                          )}
+                          {log.status === "WARNING" && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded-full">
+                              <AlertTriangle className="w-3 h-3" />
+                              Peringatan
+                            </span>
+                          )}
+                          {log.status === "INFO" && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-600 bg-blue-500/10 px-2 py-0.5 rounded-full">
+                              <Info className="w-3 h-3" />
+                              Info
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="w-7 h-7 hover:bg-secondary rounded-lg"
+                            title="Inspeksi Detail Log"
+                            onClick={() => setSelectedLog(log)}
+                          >
+                            <Eye className="w-3.5 h-3.5 text-muted-foreground" />
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </CardContent>
         </Card>
 
-        {/* Modal: Log Detail Inspector */}
         <Dialog open={!!selectedLog} onOpenChange={(open) => !open && setSelectedLog(null)}>
           <DialogContent className="sm:max-w-lg rounded-2xl">
             <DialogHeader>

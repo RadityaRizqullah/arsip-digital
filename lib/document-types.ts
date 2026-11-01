@@ -3,12 +3,14 @@ export interface ArchiveDocument {
   title: string
   documentNumber: string
   category: string
+  classificationCode?: string
   year: number
   date: string
   fileType: string
   fileSize: string
   fileUrl?: string | null
   storagePath?: string | null
+  thumbnailUrl?: string | null
   uploadedBy: string
   status: "archived" | "processing" | "needs_review"
   applicantName: string
@@ -27,9 +29,6 @@ export interface ArchiveDocument {
 }
 
 export const ARCHIVE_CATEGORIES = [
-  { id: "domisili", name: "Surat Ket. Domisili", code: "SKD" },
-  { id: "usaha", name: "Surat Ket. Usaha (SKU)", code: "SKU" },
-  { id: "kelahiran", name: "Surat Ket. Kelahiran", code: "SKL" },
   { id: "kematian", name: "Surat Ket. Kematian", code: "SKM" },
   { id: "pindah", name: "Surat Ket. Pindah", code: "SKP" },
 ]

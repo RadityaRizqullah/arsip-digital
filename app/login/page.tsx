@@ -27,22 +27,32 @@ import Link from "next/link"
 export default function LoginPage() {
   const router = useRouter()
   const [showPassword, setShowPassword] = useState(false)
-  const [nipOrEmail, setNipOrEmail] = useState("19880415 201101 1 003")
-  const [password, setPassword] = useState("••••••••••••")
+  const [nipOrEmail, setNipOrEmail] = useState("admin")
+  const [password, setPassword] = useState("")
   const [rememberMe, setRememberMe] = useState(true)
   const [isLoading, setIsLoading] = useState(false)
 
-  const handleLogin = (e: React.FormEvent) => {
+  const [error, setError] = useState("")
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     setIsLoading(true)
-    setTimeout(() => {
-      router.push("/")
-    }, 600)
+    setError("")
+    try {
+      const response = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ identifier: nipOrEmail, password, rememberMe }) })
+      const data = await response.json()
+      if (!response.ok || !data.success) throw new Error(data.error ?? "Login gagal.")
+      router.push(data.user.role === "admin" ? "/admin" : "/")
+      router.refresh()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Login gagal.")
+    } finally { setIsLoading(false) }
   }
 
   const fillDemoAccount = (nip: string, pass: string) => {
     setNipOrEmail(nip)
     setPassword(pass)
+    setError("")
   }
 
   return (
@@ -202,6 +212,8 @@ export default function LoginPage() {
                 </Label>
               </div>
 
+              {error && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</p>}
+
               {/* Submit Button */}
               <Button
                 type="submit"
@@ -228,28 +240,28 @@ export default function LoginPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => fillDemoAccount("19880415 201101 1 003", "password123")}
+                  onClick={() => fillDemoAccount("admin", "admin123")}
                   className="p-2.5 rounded-xl border border-border/80 hover:border-primary/50 bg-muted/40 hover:bg-secondary text-left transition-colors flex items-center justify-between group"
                 >
                   <div>
                     <p className="text-xs font-bold text-foreground group-hover:text-primary transition-colors">
-                      Budi Santoso, S.Sos
+                      Budi Santoso (Admin)
                     </p>
-                    <p className="text-[10px] text-muted-foreground">Staf Pelayanan & Arsip</p>
+                    <p className="text-[10px] text-muted-foreground">Administrator Sistem</p>
                   </div>
                   <CheckCircle2 className="w-4 h-4 text-primary opacity-0 group-hover:opacity-100 transition-opacity" />
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => fillDemoAccount("19780512 200212 1 002", "password123")}
+                  onClick={() => fillDemoAccount("staff", "staff123")}
                   className="p-2.5 rounded-xl border border-border/80 hover:border-primary/50 bg-muted/40 hover:bg-secondary text-left transition-colors flex items-center justify-between group"
                 >
                   <div>
                     <p className="text-xs font-bold text-foreground group-hover:text-primary transition-colors">
-                      H. Dedi Kurniawan, S.AP
+                      Siti Rahmawati (Staff)
                     </p>
-                    <p className="text-[10px] text-muted-foreground">Lurah / Verifikator Akhir</p>
+                    <p className="text-[10px] text-muted-foreground">Staf Pelayanan & Arsip</p>
                   </div>
                   <CheckCircle2 className="w-4 h-4 text-primary opacity-0 group-hover:opacity-100 transition-opacity" />
                 </button>
