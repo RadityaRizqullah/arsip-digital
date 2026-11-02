@@ -1,5 +1,33 @@
 import { NextRequest, NextResponse } from "next/server"
-import pool,{ensureSchema} from "@/lib/db"
-import { apiError,audit,requireUser } from "@/lib/auth"
-export async function GET(){try{await ensureSchema(); await requireUser(); const {rows}=await pool.query(`SELECT c.*,COUNT(d.id)::int AS "documentCount",COALESCE(JSON_AGG(cc ORDER BY cc.code) FILTER (WHERE cc.id IS NOT NULL),'[]'::json) AS "classificationCodes" FROM categories c LEFT JOIN documents d ON d.category=c.name AND d."deletedAt" IS NULL LEFT JOIN category_classification_codes cc ON cc."categoryId"=c.id GROUP BY c.id ORDER BY c.name`);return NextResponse.json({success:true,categories:rows})}catch(e){return apiError(e)}}
-export async function POST(req:NextRequest){try{await ensureSchema();const u=await requireUser(["admin"]);const b=await req.json();if(!b.code?.trim()||!b.name?.trim())return NextResponse.json({success:false,error:"Kode dan nama kategori wajib diisi."},{status:400});const {rows}=await pool.query(`INSERT INTO categories(code,name,description,active) VALUES($1,$2,$3,$4) RETURNING *`,[b.code.trim(),b.name.trim(),b.description??"",b.active??true]);await audit(u,"edit","Menambahkan Kategori",rows[0].name,"Kategori baru dibuat",req);return NextResponse.json({success:true,category:rows[0]},{status:201})}catch(e){return apiError(e)}}
+import prisma from "@/lib/db"
+import { apiError, audit, requireUser } from "@/lib/auth"
+
+export async function GET() {
+  try {
+    await requireUser()
+    const categories = await prisma.category.findMany({
+      orderBy: { name: "asc" },
+      include: { classificationCodes: { orderBy: { code: "asc" } } },
+    })
+    const documentCounts = await prisma.document.groupBy({
+      by: ["category"], where: { deletedAt: null }, _count: { _all: true },
+    })
+    const counts = new Map(documentCounts.map(({ category, _count }) => [category, _count._all]))
+    return NextResponse.json({ success: true, categories: categories.map((category) => ({ ...category, documentCount: counts.get(category.name) ?? 0 })) })
+  } catch (error) {
+    return apiError(error)
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const user = await requireUser(["admin"])
+    const body = await req.json()
+    if (!body.code?.trim() || !body.name?.trim()) return NextResponse.json({ success: false, error: "Kode dan nama kategori wajib diisi." }, { status: 400 })
+    const category = await prisma.category.create({ data: { code: body.code.trim(), name: body.name.trim(), description: body.description ?? "", active: body.active ?? true } })
+    await audit(user, "edit", "Menambahkan Kategori", category.name, "Kategori baru dibuat", req)
+    return NextResponse.json({ success: true, category }, { status: 201 })
+  } catch (error) {
+    return apiError(error)
+  }
+}

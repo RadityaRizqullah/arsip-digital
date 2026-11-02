@@ -1,48 +1,35 @@
 import { NextRequest, NextResponse } from "next/server"
-import pool, { ensureSchema } from "@/lib/db"
+import prisma, { Prisma } from "@/lib/db"
 import { requireUser, apiError } from "@/lib/auth"
 
 export async function GET(req: NextRequest) {
   try {
-    await ensureSchema()
-    await requireUser(['admin'])
-
-    const stats = await pool.query(`SELECT
-      (SELECT COUNT(*)::int FROM documents WHERE "deletedAt" IS NULL) as total_documents,
-      (SELECT COUNT(*)::int FROM categories WHERE active=true) as total_categories,
-      (SELECT COUNT(*)::int FROM documents WHERE "deletedAt" IS NOT NULL) as trash_count,
-      (SELECT COUNT(*)::int FROM audit_logs WHERE "createdAt">NOW()-INTERVAL '1 DAY') as recent_audit_count
-    `)
-
-    const categories = await pool.query(`SELECT id, name, code FROM categories WHERE active=true ORDER BY name LIMIT 6`)
-
-    const recentDocs = await pool.query(`SELECT id, title, "documentNumber", category, "applicantName", "rtRw", status, "fileType", "createdAt" FROM documents WHERE "deletedAt" IS NULL ORDER BY "createdAt" DESC LIMIT 5`)
-
-    const recentLogs = await pool.query(`SELECT id,"createdAt","userName","actionName","targetResource","ipAddress" FROM audit_logs ORDER BY "createdAt" DESC LIMIT 5`)
-
-    const fileTypeResult = await pool.query(
-      `SELECT "fileType", COUNT(*)::int AS count
-       FROM documents
-       WHERE "deletedAt" IS NULL AND "fileType" IS NOT NULL AND "fileType" != ''
-       GROUP BY "fileType"
-       ORDER BY count DESC`
-    )
-
-    const total: number = stats.rows[0]?.total_documents ?? 0
-    const fileTypeDistribution = (fileTypeResult.rows as { fileType: string; count: number }[]).map((row) => ({
+    await requireUser(["admin"])
+    const [stats, categories, recentDocs, recentLogs, fileTypeResult] = await prisma.$transaction([
+      prisma.$queryRaw<{ total_documents: number; total_categories: number; trash_count: number; recent_audit_count: number }[]>`
+        SELECT
+          (SELECT COUNT(*)::int FROM documents WHERE "deletedAt" IS NULL) as total_documents,
+          (SELECT COUNT(*)::int FROM categories WHERE active=true) as total_categories,
+          (SELECT COUNT(*)::int FROM documents WHERE "deletedAt" IS NOT NULL) as trash_count,
+          (SELECT COUNT(*)::int FROM audit_logs WHERE "createdAt">NOW()-INTERVAL '1 DAY') as recent_audit_count
+      `,
+      prisma.category.findMany({ where: { active: true }, orderBy: { name: "asc" }, take: 6, select: { id: true, name: true, code: true } }),
+      prisma.document.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 5, select: { id: true, title: true, documentNumber: true, category: true, applicantName: true, rtRw: true, status: true, fileType: true, createdAt: true } }),
+      prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 5, select: { id: true, createdAt: true, userName: true, actionName: true, targetResource: true, ipAddress: true } }),
+      prisma.document.groupBy({
+        by: ["fileType"],
+        where: { deletedAt: null, fileType: { not: null }, fileType: { not: "" } },
+        _count: true,
+      }),
+    ])
+    const total = Number(stats[0]?.total_documents ?? 0)
+    // fileTypeResult type cast needed due to Prisma returning different type structure
+    const fileTypeDistribution = (fileTypeResult as any[]).map((row) => ({
       fileType: row.fileType,
-      count: row.count,
-      percentage: total > 0 ? Math.round((row.count / total) * 100) : 0,
+      count: "_count" in row ? (row._count as number) : 0,
+      percentage: total > 0 ? Math.round(((row._count as number) / total) * 100) : 0,
     }))
-
-    return NextResponse.json({
-      success: true,
-      stats: stats.rows[0],
-      categories: categories.rows,
-      recentDocs: recentDocs.rows,
-      recentLogs: recentLogs.rows,
-      fileTypeDistribution,
-    })
+    return NextResponse.json({ success: true, stats: stats[0], categories, recentDocs, recentLogs, fileTypeDistribution })
   } catch (err) {
     return apiError(err)
   }

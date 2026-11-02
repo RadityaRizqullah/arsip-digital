@@ -1,37 +1,25 @@
 import { NextRequest, NextResponse } from "next/server"
-import pool, { ensureSchema } from "@/lib/db"
-import { requireUser, apiError } from "@/lib/auth"
+import prisma from "@/lib/db"
+import { apiError, requireUser } from "@/lib/auth"
 
-export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    await ensureSchema()
-    await requireUser(['admin'])
+    await requireUser(["admin"])
     const { name, identifier, nip, email, phone, role, department } = await req.json()
-    if (!name?.trim()) {
-      return NextResponse.json({ success: false, error: "Nama wajib diisi." }, { status: 400 })
-    }
-    if (role && !['admin', 'asn'].includes(role)) {
-      return NextResponse.json({ success: false, error: "Role tidak valid." }, { status: 400 })
-    }
-    const { rows } = await pool.query(
-      `UPDATE users SET
-         name = COALESCE($1, name),
-         identifier = COALESCE(NULLIF($2,''), identifier),
-         nip = COALESCE($3, nip),
-         email = COALESCE($4, email),
-         phone = COALESCE($5, phone),
-         role = COALESCE($6, role),
-         department = COALESCE($7, department)
-       WHERE id = $8
-       RETURNING id, name, identifier, role, nip, email, phone, department, active, last_login AS "lastLogin", "createdAt"`,
-      [name.trim(), identifier?.trim() ?? '', nip ?? '', email ?? '', phone ?? '', role ?? null, department ?? '', params.id]
-    )
-    if (!rows[0]) return NextResponse.json({ success: false, error: "User tidak ditemukan." }, { status: 404 })
-    return NextResponse.json({ success: true, user: rows[0] })
-  } catch (err: unknown) {
-    if (err instanceof Error && err.message.includes('unique')) {
+    if (!name?.trim()) return NextResponse.json({ success: false, error: "Nama wajib diisi." }, { status: 400 })
+    if (role && !["admin", "asn"].includes(role)) return NextResponse.json({ success: false, error: "Role tidak valid." }, { status: 400 })
+    const { id } = await params
+    const user = await prisma.user.update({
+      where: { id },
+      data: { name: name.trim(), identifier: identifier?.trim() ?? "", nip: nip ?? "", email: email ?? "", phone: phone ?? "", role: role ?? undefined, department: department ?? "" },
+      select: { id: true, name: true, identifier: true, role: true, nip: true, email: true, phone: true, department: true, active: true, lastLogin: true, createdAt: true },
+    })
+    return NextResponse.json({ success: true, user })
+  } catch (error: unknown) {
+    if ((error as { code?: string }).code === "P2002") {
       return NextResponse.json({ success: false, error: "Username login sudah digunakan." }, { status: 409 })
     }
-    return apiError(err)
+    if ((error as { code?: string }).code === "P2025") return NextResponse.json({ success: false, error: "User tidak ditemukan." }, { status: 404 })
+    return apiError(error)
   }
 }

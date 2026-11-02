@@ -1,41 +1,29 @@
 import { NextRequest, NextResponse } from "next/server"
-import pool, { ensureSchema } from "@/lib/db"
+import prisma from "@/lib/db"
 import { apiError, requireUser } from "@/lib/auth"
+
+const asRecord = (rows: { key: string; value: string }[]) => Object.fromEntries(rows.map(({ key, value }) => [key, value]))
 
 export async function GET() {
   try {
-    await ensureSchema()
     await requireUser()
-    const { rows } = await pool.query(`SELECT key, value FROM settings ORDER BY key`)
-    const settings: Record<string, string> = {}
-    for (const row of rows) {
-      settings[row.key] = row.value
-    }
-    return NextResponse.json({ success: true, settings })
-  } catch (e) {
-    return apiError(e)
+    return NextResponse.json({ success: true, settings: asRecord(await prisma.setting.findMany({ orderBy: { key: "asc" } })) })
+  } catch (error) {
+    return apiError(error)
   }
 }
 
 export async function PATCH(req: NextRequest) {
   try {
-    await ensureSchema()
     await requireUser(["admin"])
     const updates: Record<string, string> = await req.json()
-    for (const [key, value] of Object.entries(updates)) {
-      await pool.query(
-        `INSERT INTO settings (key, value, "updatedAt") VALUES ($1, $2, NOW())
-         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, "updatedAt" = NOW()`,
-        [key, String(value)]
-      )
-    }
-    const { rows } = await pool.query(`SELECT key, value FROM settings ORDER BY key`)
-    const settings: Record<string, string> = {}
-    for (const row of rows) {
-      settings[row.key] = row.value
-    }
-    return NextResponse.json({ success: true, settings })
-  } catch (e) {
-    return apiError(e)
+    await prisma.$transaction(Object.entries(updates).map(([key, value]) => prisma.setting.upsert({
+      where: { key },
+      create: { key, value: String(value) },
+      update: { value: String(value), updatedAt: new Date() },
+    })))
+    return NextResponse.json({ success: true, settings: asRecord(await prisma.setting.findMany({ orderBy: { key: "asc" } })) })
+  } catch (error) {
+    return apiError(error)
   }
 }

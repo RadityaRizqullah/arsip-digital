@@ -1,47 +1,29 @@
 import { NextRequest, NextResponse } from "next/server"
-import pool, { ensureSchema } from "@/lib/db"
+import prisma, { Prisma } from "@/lib/db"
 import { requireUser, apiError } from "@/lib/auth"
 
 export async function GET(req: NextRequest) {
   try {
-    await ensureSchema()
     await requireUser()
-
-    const totalResult = await pool.query(
-      `SELECT COUNT(*)::int AS total_documents FROM documents WHERE "deletedAt" IS NULL`
-    )
-
-    const recentDocsResult = await pool.query(
-      `SELECT id, title, "documentNumber", category, "applicantName", "rtRw", status, "fileType", "createdAt"
-       FROM documents
-       WHERE "deletedAt" IS NULL
-       ORDER BY "createdAt" DESC
-       LIMIT 5`
-    )
-
-    const fileTypeResult = await pool.query(
-      `SELECT "fileType", COUNT(*)::int AS count
-       FROM documents
-       WHERE "deletedAt" IS NULL AND "fileType" IS NOT NULL AND "fileType" != ''
-       GROUP BY "fileType"
-       ORDER BY count DESC`
-    )
-
-    const total = totalResult.rows[0]?.total_documents ?? 0
-    const fileTypeRows: { fileType: string; count: number }[] = fileTypeResult.rows
-
-    const fileTypeDistribution = fileTypeRows.map((row) => ({
-      fileType: row.fileType,
-      count: row.count,
-      percentage: total > 0 ? Math.round((row.count / total) * 100) : 0,
-    }))
-
-    return NextResponse.json({
-      success: true,
-      total_documents: total,
-      recentDocs: recentDocsResult.rows,
-      fileTypeDistribution,
+    const totalDocuments = await prisma.document.count({ where: { deletedAt: null } })
+    const recentDocs = await prisma.document.findMany({
+      where: { deletedAt: null },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+      select: { id: true, title: true, documentNumber: true, category: true, applicantName: true, rtRw: true, status: true, fileType: true, createdAt: true },
     })
+    const fileTypeResult = await prisma.document.groupBy({
+      by: ["fileType"],
+      where: { deletedAt: null, fileType: { not: null }, fileType: { not: "" } },
+      _count: true,
+    })
+    // fileTypeResult type cast needed due to Prisma returning different type structure
+    const fileTypeDistribution = (fileTypeResult as any[]).map((row) => ({
+      fileType: row.fileType,
+      count: "_count" in row ? (row._count as number) : 0,
+      percentage: totalDocuments > 0 ? Math.round(((row._count as number) / totalDocuments) * 100) : 0,
+    }))
+    return NextResponse.json({ success: true, total_documents: totalDocuments, recentDocs, fileTypeDistribution })
   } catch (err) {
     return apiError(err)
   }

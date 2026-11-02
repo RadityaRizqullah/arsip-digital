@@ -1,5 +1,33 @@
-import { NextRequest,NextResponse } from "next/server"
-import pool,{ensureSchema} from "@/lib/db"
-import {apiError,audit,requireUser} from "@/lib/auth"
-export async function PATCH(req:NextRequest,{params}:{params:Promise<{id:string}>}){try{await ensureSchema();const u=await requireUser(["admin"]),{id}=await params,b=await req.json();const {rows}=await pool.query(`UPDATE categories SET code=COALESCE($2,code),name=COALESCE($3,name),description=COALESCE($4,description),active=COALESCE($5,active),"updatedAt"=NOW() WHERE id=$1 RETURNING *`,[id,b.code?.trim(),b.name?.trim(),b.description,b.active]);if(!rows[0])return NextResponse.json({success:false,error:"Kategori tidak ditemukan."},{status:404});await audit(u,"edit","Memperbarui Kategori",rows[0].name,"Data kategori diperbarui",req);return NextResponse.json({success:true,category:rows[0]})}catch(e){return apiError(e)}}
-export async function DELETE(req:NextRequest,{params}:{params:Promise<{id:string}>}){try{await ensureSchema();const u=await requireUser(["admin"]),{id}=await params;const {rows}=await pool.query(`DELETE FROM categories WHERE id=$1 RETURNING name`,[id]);if(!rows[0])return NextResponse.json({success:false,error:"Kategori tidak ditemukan."},{status:404});await audit(u,"delete","Menghapus Kategori",rows[0].name,"Kategori dihapus",req);return NextResponse.json({success:true})}catch(e){return apiError(e)}}
+import { NextRequest, NextResponse } from "next/server"
+import prisma from "@/lib/db"
+import { apiError, audit, requireUser } from "@/lib/auth"
+
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const user = await requireUser(["admin"])
+    const { id } = await params
+    const body = await req.json()
+    const category = await prisma.category.update({
+      where: { id },
+      data: { code: body.code?.trim(), name: body.name?.trim(), description: body.description, active: body.active, updatedAt: new Date() },
+    })
+    await audit(user, "edit", "Memperbarui Kategori", category.name, "Data kategori diperbarui", req)
+    return NextResponse.json({ success: true, category })
+  } catch (error) {
+    if ((error as { code?: string }).code === "P2025") return NextResponse.json({ success: false, error: "Kategori tidak ditemukan." }, { status: 404 })
+    return apiError(error)
+  }
+}
+
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const user = await requireUser(["admin"])
+    const { id } = await params
+    const category = await prisma.category.delete({ where: { id } })
+    await audit(user, "delete", "Menghapus Kategori", category.name, "Kategori dihapus", req)
+    return NextResponse.json({ success: true })
+  } catch (error) {
+    if ((error as { code?: string }).code === "P2025") return NextResponse.json({ success: false, error: "Kategori tidak ditemukan." }, { status: 404 })
+    return apiError(error)
+  }
+}
