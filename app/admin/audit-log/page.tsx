@@ -78,7 +78,7 @@ export default function AdminAuditLogPage() {
         setLogs(data.logs.map((l: any) => ({
           id: String(l.id),
           timestamp: new Date(l["createdAt"]).toLocaleString("id-ID"),
-          user: l["userName"],
+          user: `${l["userName"]} (${l.role})`,
           role: l.role,
           ipAddress: l["ipAddress"],
           actionType: l["actionType"],
@@ -95,20 +95,6 @@ export default function AdminAuditLogPage() {
     }
   }
 
-  const handleExportCSV = () => {
-    toast({
-      title: "Mengekspor Log Audit",
-      description: "Berkas log audit_sukajadi_2026.csv berhasil diunduh.",
-    })
-  }
-
-  const handlePrintLog = () => {
-    toast({
-      title: "Menyiapkan Dokumen Cetak",
-      description: "Format laporan audit persuratan telah dikirim ke antrean printer.",
-    })
-  }
-
   const filteredLogs = logs.filter((log) => {
     const matchSearch =
       log.actionName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -122,6 +108,52 @@ export default function AdminAuditLogPage() {
 
     return matchSearch && matchAction && matchUser
   })
+
+  const handleExportCSV = () => {
+    const headers = ["Waktu", "Pengguna", "Peran", "IP Address", "Jenis Aksi", "Nama Aksi", "Target", "Detail", "Status"]
+    const rows = filteredLogs.map((l) => [
+      l.timestamp, l.user, l.role, l.ipAddress, l.actionType, l.actionName, l.targetResource, l.details, l.status,
+    ])
+    const escape = (s: string) => `"${String(s).replace(/"/g, '""')}"`
+    const csv = [headers.map(escape).join(","), ...rows.map((r) => r.map(escape).join(","))].join("\r\n")
+    const bom = "\uFEFF"
+    const blob = new Blob([bom + csv], { type: "text/csv;charset=utf-8;" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `audit-log-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+    toast({ title: "Ekspor Berhasil", description: `${filteredLogs.length} catatan audit telah diunduh sebagai CSV.` })
+  }
+
+  const handlePrintLog = () => {
+    const rows = filteredLogs.map((l, i) =>
+      `<tr>
+        <td>${i + 1}</td>
+        <td>${l.timestamp}</td>
+        <td>${l.user}</td>
+        <td>${l.actionName}</td>
+        <td>${l.targetResource}</td>
+        <td>${l.details}</td>
+        <td style="color:${l.status === "SUCCESS" ? "green" : l.status === "WARNING" ? "orange" : "blue"}">${l.status}</td>
+      </tr>`
+    ).join("")
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Log Audit</title>
+    <style>body{font-family:Arial,sans-serif;font-size:11px}h2{text-align:center;margin-bottom:4px}
+    p.subtitle{text-align:center;color:#555;margin-bottom:12px;font-size:10px}
+    table{width:100%;border-collapse:collapse}
+    th{background:#1e3a5f;color:#fff;padding:5px 4px;text-align:left;font-size:10px}
+    td{padding:4px;border-bottom:1px solid #ddd;font-size:10px}
+    tr:nth-child(even) td{background:#f5f5f5}
+    @media print{@page{size:landscape;margin:10mm}}</style></head>
+    <body><h2>Log Audit Sistem E-Arsip Kelurahan</h2>
+    <p class="subtitle">Dicetak pada: ${new Date().toLocaleString("id-ID")} &nbsp;|&nbsp; Total: ${filteredLogs.length} catatan</p>
+    <table><thead><tr><th>#</th><th>Waktu</th><th>Pengguna</th><th>Aksi</th><th>Target</th><th>Detail</th><th>Status</th></tr></thead>
+    <tbody>${rows}</tbody></table></body></html>`
+    const win = window.open("", "_blank")
+    if (win) { win.document.write(html); win.document.close(); win.focus(); win.print() }
+  }
 
   const uniqueUsers = Array.from(new Set(logs.map((l) => l.user.split(",")[0])))
 

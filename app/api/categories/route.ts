@@ -12,8 +12,10 @@ export async function GET() {
     const documentCounts = await prisma.document.groupBy({
       by: ["category"], where: { deletedAt: null }, _count: { _all: true },
     })
-    const counts = new Map(documentCounts.map(({ category, _count }) => [category, _count._all]))
-    return NextResponse.json({ success: true, categories: categories.map((category) => ({ ...category, documentCount: counts.get(category.name) ?? 0 })) })
+    // Build a lowercase map so the lookup is case-insensitive. Documents may
+    // have been stored with slightly different casing than the category name.
+    const counts = new Map(documentCounts.map(({ category, _count }) => [category.toLowerCase(), _count._all]))
+    return NextResponse.json({ success: true, categories: categories.map((category) => ({ ...category, documentCount: counts.get(category.name.toLowerCase()) ?? 0 })) })
   } catch (error) {
     return apiError(error)
   }

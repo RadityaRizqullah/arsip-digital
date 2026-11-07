@@ -13,8 +13,8 @@ export interface ArchiveDocument {
   thumbnailUrl?: string | null
   uploadedBy: string
   status: "archived" | "processing" | "needs_review"
-  applicantName: string
-  applicantNik: string
+  applicantName?: string
+  applicantNik?: string
   rtRw: string
   verifiedBy?: string | null
   version?: string

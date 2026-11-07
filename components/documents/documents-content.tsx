@@ -19,8 +19,16 @@ import {
   Search, Eye, Download, FileText, Calendar, User, CheckCircle2, Clock,
   RotateCcw, LayoutGrid, List, Info, Hash, Folder, ArrowUpDown,
   FileImage, FileSpreadsheet, File,
-  ChevronUp, ChevronDown, Loader2, Trash2,
+  ChevronUp, ChevronDown, Loader2, Trash2, Share2,
 } from "lucide-react"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import Link from "next/link"
 
 // ─── Sort ────────────────────────────────────────────────────────────────────
@@ -46,12 +54,14 @@ export const SORT_OPTIONS: { value: SortKey; label: string }[] = [
 export function sortDocuments(docs: ArchiveDocument[], key: SortKey): ArchiveDocument[] {
   return [...docs].sort((a, b) => {
     switch (key) {
-      case "date_desc": return new Date(b.date || b.createdAt).getTime() - new Date(a.date || a.createdAt).getTime()
-      case "date_asc":  return new Date(a.date || a.createdAt).getTime() - new Date(b.date || b.createdAt).getTime()
+      // "Terbaru" / "Terlama" → sort by database creation date (createdAt)
+      case "date_desc": return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      case "date_asc":  return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
       case "title_asc":  return a.title.localeCompare(b.title, "id")
       case "title_desc": return b.title.localeCompare(a.title, "id")
       case "category_asc": return (a.category ?? "").localeCompare(b.category ?? "", "id")
       case "code_asc": return (a.classificationCode ?? "").localeCompare(b.classificationCode ?? "", "id")
+      // "Tahun Terbaru" / "Tahun Terlama" → sort by the document's year field (integer)
       case "year_desc": return (b.year ?? 0) - (a.year ?? 0)
       case "year_asc":  return (a.year ?? 0) - (b.year ?? 0)
       default: return 0
@@ -599,6 +609,9 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
   const [dbCategories, setDbCategories] = useState<Category[]>([])
   const [detailDoc, setDetailDoc] = useState<ArchiveDocument | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [deleting, setDeleting] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   useEffect(() => {
     fetch("/api/categories")
@@ -631,6 +644,8 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
       if (category !== "all") params.set("category", category)
       if (year !== "all") params.set("year", year)
       const res = await fetch(`/api/documents?${params.toString()}`)
+      const contentType = res.headers.get("content-type") ?? ""
+      if (!contentType.includes("application/json")) throw new Error("Gagal memuat dokumen")
       const data = await res.json()
       if (!res.ok || !data.success) throw new Error(data.error ?? "Gagal memuat dokumen")
       setDocuments(data.documents)
@@ -668,8 +683,136 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
 
   // Toggle column sort: first click = primary direction, second click = reverse
   const handleColSort = (primary: SortKey, reverse?: SortKey) => {
-    setSortKey(reverse && sortKey === primary ? reverse : primary)
+    if (reverse && sortKey === reverse) {
+      // If already in reverse, go back to primary (newest first)
+      setSortKey(primary)
+    } else if (sortKey === primary) {
+      // If already primary, toggle to reverse if available, else stay
+      setSortKey(reverse || primary)
+    } else {
+      // New sort - start with primary direction
+      setSortKey(primary)
+    }
   }
+
+  // Delete a single document (for admin only)
+  const handleDelete = useCallback(async (id: string) => {
+    if (confirm("Apakah Anda yakin ingin menghapus dokumen ini?")) {
+      setDeleting(true)
+      try {
+        const res = await fetch(`/api/documents/${id}`, { method: "DELETE" })
+        const data = await res.json()
+        if (res.ok && data.success) {
+          setDocuments((prev) => prev.filter((d) => d.id !== id))
+          // Trigger reload of documents to refresh the list
+          void loadDocuments()
+        } else {
+          alert(data.error ?? "Gagal menghapus dokumen")
+        }
+      } catch (err) {
+        alert("Terjadi kesalahan saat menghapus dokumen")
+      } finally {
+        setDeleting(false)
+      }
+    }
+  }, [loadDocuments])
+
+  // Global delete for admin - delete multiple documents permanently
+  const performGlobalDelete = useCallback(async () => {
+    if (selectedIds.length === 0) return
+    setDeleting(true)
+    setConfirmDelete(false)
+
+    try {
+      const res = await fetch("/api/admin/global-delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: selectedIds, reason: "Global delete oleh admin" }),
+      })
+      const data = await res.json()
+
+      if (res.ok && data.success) {
+        alert(data.message ?? `Berhasil menghapus ${data.deletedCount} dokumen`)
+        // Refresh documents list
+        setDocuments((prev) => prev.filter((d) => !selectedIds.includes(d.id)))
+        setSelectedIds([])
+      } else {
+        alert(data.error ?? "Gagal menghapus dokumen")
+      }
+    } catch (err) {
+      alert("Terjadi kesalahan saat menghapus dokumen")
+    } finally {
+      setDeleting(false)
+    }
+  }, [selectedIds, loadDocuments])
+
+  // ── Export helpers ────────────────────────────────────────────────────────
+  const exportCSV = useCallback(() => {
+    const headers = ["Kode", "Judul", "Nomor Dokumen", "Kategori", "Pemohon", "NIK", "RT/RW", "Tahun", "Tanggal", "Jenis File", "Ukuran", "Pengunggah", "Status", "Lokasi Simpan", "Deskripsi"]
+    const rows = filteredDocuments.map((d) => [
+      d.classificationCode || "",
+      d.title,
+      d.documentNumber,
+      d.category,
+      d.applicantName || "",
+      d.applicantNik || "",
+      d.rtRw || "",
+      String(d.year),
+      d.date,
+      d.fileType,
+      d.fileSize,
+      d.uploadedBy,
+      d.status,
+      d.storageLocation,
+      d.description?.replace(/[\r\n]+/g, " ") || "",
+    ])
+    const escape = (s: string) => `"${String(s).replace(/"/g, '""')}"`
+    const csv = [headers.map(escape).join(","), ...rows.map((r) => r.map(escape).join(","))].join("\r\n")
+    const bom = "\uFEFF"
+    const blob = new Blob([bom + csv], { type: "text/csv;charset=utf-8;" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `arsip-dokumen-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }, [filteredDocuments])
+
+  const exportPrint = useCallback(() => {
+    const rows = filteredDocuments.map((d, i) =>
+      `<tr>
+        <td>${i + 1}</td>
+        <td>${d.classificationCode || "-"}</td>
+        <td>${d.title}</td>
+        <td>${d.documentNumber}</td>
+        <td>${d.category}</td>
+        <td>${d.applicantName || "-"}</td>
+        <td>${d.year}</td>
+        <td>${d.date}</td>
+        <td>${d.fileType}</td>
+        <td>${d.status}</td>
+      </tr>`
+    ).join("")
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Arsip Dokumen</title>
+    <style>
+      body { font-family: Arial, sans-serif; font-size: 11px; }
+      h2 { text-align:center; margin-bottom: 4px; }
+      p.subtitle { text-align:center; color:#555; margin-bottom: 12px; font-size:10px; }
+      table { width:100%; border-collapse:collapse; }
+      th { background:#1e3a5f; color:#fff; padding:5px 4px; text-align:left; font-size:10px; }
+      td { padding:4px; border-bottom:1px solid #ddd; font-size:10px; }
+      tr:nth-child(even) td { background:#f5f5f5; }
+      @media print { @page { size: landscape; margin: 10mm; } }
+    </style></head><body>
+    <h2>Daftar Arsip Dokumen Kelurahan</h2>
+    <p class="subtitle">Dicetak pada: ${new Date().toLocaleString("id-ID")} &nbsp;|&nbsp; Total: ${filteredDocuments.length} dokumen</p>
+    <table>
+      <thead><tr><th>#</th><th>Kode</th><th>Judul</th><th>Nomor Dokumen</th><th>Kategori</th><th>Pemohon</th><th>Tahun</th><th>Tanggal</th><th>Jenis</th><th>Status</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></body></html>`
+    const win = window.open("", "_blank")
+    if (win) { win.document.write(html); win.document.close(); win.focus(); win.print() }
+  }, [filteredDocuments])
 
   return (
     <div className="space-y-4">
@@ -758,6 +901,27 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
             </TabsTrigger>
           </TabsList>
         </Tabs>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" className="h-8 text-xs rounded-lg gap-1.5 border-border" disabled={filteredDocuments.length === 0}>
+              <Share2 className="w-3.5 h-3.5 text-muted-foreground" />
+              Ekspor
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-44">
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Format Ekspor</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="text-xs gap-2 cursor-pointer" onClick={exportCSV}>
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+              CSV / Excel
+            </DropdownMenuItem>
+            <DropdownMenuItem className="text-xs gap-2 cursor-pointer" onClick={exportPrint}>
+              <FileText className="w-3.5 h-3.5 text-blue-600" />
+              Cetak / PDF
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       {/* ── Error ───────────────────────────────────────────────────── */}
@@ -786,7 +950,7 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
       ) : view === "grid" ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {filteredDocuments.map((doc) => (
-            <DocumentGridCard key={doc.id} doc={doc} onDetail={openDetail} isAdmin={isAdmin} />
+            <DocumentGridCard key={doc.id} doc={doc} onDetail={openDetail} isAdmin={isAdmin} onDelete={isAdmin ? handleDelete : undefined} deleting={deleting} />
           ))}
         </div>
       ) : (
@@ -830,7 +994,7 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
             </thead>
             <tbody className="divide-y divide-border/50 text-xs">
               {filteredDocuments.map((doc) => (
-                <DocumentListRow key={doc.id} doc={doc} onDetail={openDetail} isAdmin={isAdmin} />
+                <DocumentListRow key={doc.id} doc={doc} onDetail={openDetail} isAdmin={isAdmin} onDelete={isAdmin ? handleDelete : undefined} deleting={deleting} />
               ))}
             </tbody>
           </table>
@@ -844,6 +1008,46 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
         onClose={closeDetail}
         isAdmin={isAdmin}
       />
+
+      {/* Global Delete Confirmation Dialog */}
+      {confirmDelete && (
+        <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle className="text-destructive">Konfirmasi Penghapusan Global</DialogTitle>
+              <DialogDescription>
+                Anda akan menghapus permanen {selectedIds.length} dokumen secara global. Tindakan ini tidak dapat dibatalkan.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="mt-4 space-y-2">
+              {selectedIds.length <= 5 ? (
+                <p className="text-xs text-muted-foreground">
+                  {selectedIds.map((id) => `ID: ${id}`).join(", ")}
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  {selectedIds.length} dokumen akan dihapus
+                </p>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 mt-4">
+              <Button variant="outline" onClick={() => setConfirmDelete(false)}>
+                Batal
+              </Button>
+              <Button variant="destructive" onClick={performGlobalDelete} disabled={deleting}>
+                {deleting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Menghapus...
+                  </>
+                ) : (
+                  "Hapus Permanen"
+                )}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   )
 }

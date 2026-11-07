@@ -4,8 +4,8 @@ export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl
   const hasSession = !!req.cookies.get("earsip_session")
 
-  // API admin routes: return 401 JSON when unauthenticated
-  if (pathname.startsWith("/api/admin") && !hasSession) {
+  // All API routes: return 401 JSON when unauthenticated (never redirect to HTML)
+  if (pathname.startsWith("/api") && !hasSession && !pathname.startsWith("/api/auth") && !pathname.startsWith("/api/db-init")) {
     return NextResponse.json({ success: false, error: "Silakan masuk terlebih dahulu." }, { status: 401 })
   }
 

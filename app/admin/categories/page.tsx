@@ -115,7 +115,7 @@ export default function AdminCategoriesPage() {
             retentionPeriod: "5 Tahun",
             classificationType: "Terbuka",
             status: c.active ? "active" : "inactive",
-            documentCount: c.documentcount || 0,
+            documentCount: c.documentCount ?? 0,
             classificationCodes: c.classificationCodes || [],
           }))
         )

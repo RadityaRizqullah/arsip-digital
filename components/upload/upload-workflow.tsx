@@ -1,6 +1,6 @@
 ﻿"use client"
 
-import { useState, useRef, useCallback, useEffect } from "react"
+import { useState, useRef, useCallback, useEffect, useMemo } from "react"
 import { ScanDialog, type ScanResult } from "@/components/upload/scan-dialog"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -45,7 +45,6 @@ const EMPTY_METADATA = {
   date: "",
   applicantName: "",
   applicantNik: "",
-  rtRw: "",
   description: "",
   storageLocation: "",
   tags: "",
@@ -66,6 +65,21 @@ export function UploadWorkflow() {
   } | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  // Stable object URL for the preview panel — recomputed only when rawFile changes,
+  // not on every render. This prevents the iframe/img from reloading while the
+  // user types in form fields. The previous URL is revoked to avoid memory leaks.
+  const previewObjectUrl = useMemo(() => {
+    if (!uploadedFile?.rawFile) return null
+    return URL.createObjectURL(uploadedFile.rawFile)
+  }, [uploadedFile?.rawFile])
+
+  // Revoke the object URL when unmounting or when it changes.
+  useEffect(() => {
+    return () => {
+      if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl)
+    }
+  }, [previewObjectUrl])
 
   // Camera scan dialog
   const [scanDialogOpen, setScanDialogOpen] = useState(false)
@@ -149,14 +163,14 @@ export function UploadWorkflow() {
             ...prev,
             title: data.metadata.title ?? "",
             documentNumber: data.metadata.documentNumber ?? "",
+            // category intentionally not set — user must pick from /admin/categories
+            // storageLocation intentionally not set — filled by staff
             classificationCode: "",
             year: data.metadata.year ?? new Date().getFullYear().toString(),
             date: data.metadata.date ?? "",
             applicantName: data.metadata.applicantName ?? "",
             applicantNik: data.metadata.applicantNik ?? "",
-            rtRw: data.metadata.rtRw ?? "",
             description: data.metadata.description ?? "",
-            storageLocation: data.metadata.storageLocation ?? "",
             tags: data.metadata.tags ?? "",
           }))
         } catch (err) {
@@ -320,15 +334,14 @@ export function UploadWorkflow() {
         ...prev,
         title: data.metadata.title ?? "",
         documentNumber: data.metadata.documentNumber ?? "",
-        // category intentionally not set â€” user must pick from /admin/categories
+        // category intentionally not set — user must pick from /admin/categories
+        // storageLocation intentionally not set — filled by staff
         classificationCode: "",
         year: data.metadata.year ?? new Date().getFullYear().toString(),
         date: data.metadata.date ?? "",
         applicantName: data.metadata.applicantName ?? "",
         applicantNik: data.metadata.applicantNik ?? "",
-        rtRw: data.metadata.rtRw ?? "",
         description: data.metadata.description ?? "",
-        storageLocation: data.metadata.storageLocation ?? "",
         tags: data.metadata.tags ?? "",
       }))
     } catch (err) {
@@ -345,8 +358,8 @@ export function UploadWorkflow() {
       setSaveError("Pilih file dokumen terlebih dahulu.")
       return
     }
-    if (!metadata.title.trim() || !metadata.applicantName.trim() || !metadata.category || !metadata.year.trim()) {
-      setSaveError("Judul, nama pemohon, kategori, dan tahun wajib diisi.")
+    if (!metadata.title.trim() || !metadata.category || !metadata.year.trim()) {
+      setSaveError("Judul, kategori, dan tahun wajib diisi.")
       return
     }
 
@@ -426,7 +439,6 @@ export function UploadWorkflow() {
           uploadedBy: "sistem",
           applicantName: metadata.applicantName,
           applicantNik: metadata.applicantNik,
-          rtRw: metadata.rtRw,
           description: metadata.description,
           tags: metadata.tags,
           ocrSnippet: ocrText.slice(0, 300),
@@ -874,17 +886,17 @@ export function UploadWorkflow() {
               </div>
 
               <div className="relative" style={{ minHeight: "520px" }}>
-                {uploadedFile?.rawFile ? (
-                  uploadedFile.type === "PDF" ? (
+                {previewObjectUrl ? (
+                  uploadedFile?.type === "PDF" ? (
                     <iframe
-                      src={URL.createObjectURL(uploadedFile.rawFile)}
+                      src={previewObjectUrl}
                       className="absolute inset-0 w-full h-full border-0"
                       title="Pratinjau PDF"
                     />
                   ) : (
                     <div className="absolute inset-0 flex items-center justify-center p-4 overflow-auto bg-muted/30">
                       <img
-                        src={URL.createObjectURL(uploadedFile.rawFile)}
+                        src={previewObjectUrl}
                         alt="Pratinjau berkas"
                         className="max-w-full max-h-full object-contain rounded-xl shadow-md"
                       />
@@ -989,34 +1001,23 @@ export function UploadWorkflow() {
                   })()}
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold">Nama Pemohon</Label>
+                    <Label className="text-xs font-semibold">Nama Pemohon <span className="font-normal text-muted-foreground">(opsional)</span></Label>
                     <Input
                       value={metadata.applicantName}
                       onChange={(e) => setMetadata({ ...metadata, applicantName: e.target.value })}
                       placeholder="Nama lengkap pemohon"
                       className="rounded-xl text-xs sm:text-sm bg-background"
-                      required
                     />
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold">NIK Pemohon</Label>
+                    <Label className="text-xs font-semibold">NIK Pemohon <span className="font-normal text-muted-foreground">(opsional)</span></Label>
                     <Input
                       value={metadata.applicantNik}
                       onChange={(e) => setMetadata({ ...metadata, applicantNik: e.target.value })}
                       placeholder="16 digit NIK"
                       className="rounded-xl text-xs sm:text-sm bg-background font-mono"
                       maxLength={16}
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold">RT / RW</Label>
-                    <Input
-                      value={metadata.rtRw}
-                      onChange={(e) => setMetadata({ ...metadata, rtRw: e.target.value })}
-                      placeholder="Contoh: RT 04 / RW 08"
-                      className="rounded-xl text-xs sm:text-sm bg-background"
                     />
                   </div>
 

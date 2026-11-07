@@ -81,6 +81,8 @@ export function MyDocumentsContent() {
       const q = overrideSearch !== undefined ? overrideSearch : search
       if (q) params.set("search", q)
       const res = await fetch(`/api/documents?${params}`)
+      const contentType = res.headers.get("content-type") ?? ""
+      if (!contentType.includes("application/json")) throw new Error("Gagal memuat dokumen")
       const data = await res.json()
       if (!res.ok || !data.success) throw new Error(data.error ?? "Gagal memuat dokumen")
       setDocuments(data.documents)

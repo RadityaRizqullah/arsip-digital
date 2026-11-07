@@ -28,19 +28,25 @@ export async function requireUser(roles?: Role[]) {
 }
 
 export async function audit(user: CurrentUser, actionType: string, actionName: string, targetResource: string, details: string, req?: Request) {
-  await prisma.auditLog.create({
-    data: {
-      userId: user.id,
-      userName: user.name,
-      role: user.role,
-      ipAddress: req?.headers.get("x-forwarded-for")?.split(",")[0] ?? "-",
-      actionType,
-      actionName,
-      targetResource,
-      details,
-      status: "SUCCESS",
-    },
-  })
+  try {
+    await prisma.auditLog.create({
+      data: {
+        userId: user.id,
+        userName: user.name,
+        role: user.role,
+        ipAddress: req?.headers.get("x-forwarded-for")?.split(",")[0] ?? "-",
+        actionType,
+        actionName,
+        targetResource,
+        details,
+        status: "SUCCESS",
+      },
+    })
+  } catch (e) {
+    // Audit logging must never crash the main operation.
+    // Log to stderr so the issue is visible in server logs without surfacing to the user.
+    console.error("[audit] Failed to write audit log:", e)
+  }
 }
 
 export function apiError(error: unknown) {

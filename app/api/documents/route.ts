@@ -15,9 +15,8 @@ export interface SaveDocumentBody {
   fileUrl?: string
   storagePath?: string
   uploadedBy?: string
-  applicantName: string
-  applicantNik: string
-  rtRw: string
+  applicantName?: string
+  applicantNik?: string
   description: string
   tags: string
   ocrSnippet?: string
@@ -33,14 +32,14 @@ export async function POST(req: NextRequest) {
     const body: SaveDocumentBody = await req.json()
     body.uploadedBy = user.name
 
-    const requiredFields = ["title", "applicantName", "category", "year"] as const
+    const requiredFields = ["title", "category", "year"] as const
     for (const field of requiredFields) {
       if (!body[field]?.trim()) return NextResponse.json({ success: false, error: `Field '${field}' is required` }, { status: 400 })
     }
 
     const textToEmbed = buildDocumentText({
       title: body.title, documentNumber: body.documentNumber ?? "", category: body.category, year: body.year, date: body.date ?? "",
-      applicantName: body.applicantName, applicantNik: body.applicantNik ?? "", rtRw: body.rtRw ?? "",
+      applicantName: body.applicantName ?? "", applicantNik: body.applicantNik ?? "", rtRw: "",
       description: body.description ?? "", tags: body.tags ?? "", ocrText: body.ocrFullText,
     })
 
@@ -53,7 +52,7 @@ export async function POST(req: NextRequest) {
       data: {
         title: body.title, documentNumber: body.documentNumber ?? "", category: body.category, classificationCode: body.classificationCode ?? "", year: parseInt(body.year, 10) || 0, date: body.date ?? "",
         fileType: body.fileType ?? "PDF", fileSize: body.fileSize ?? "", fileUrl: body.fileUrl ?? null, storagePath: body.storagePath ?? null, uploadedBy: body.uploadedBy ?? "system", status: "archived",
-        applicantName: body.applicantName, applicantNik: body.applicantNik ?? "", rtRw: body.rtRw ?? "", description: body.description ?? "",
+        applicantName: body.applicantName ?? "", applicantNik: body.applicantNik ?? "", rtRw: "", description: body.description ?? "",
         tags: tagsArray, ocrSnippet: body.ocrSnippet ?? null, ocrFullText: body.ocrFullText ?? null,
         storageLocation: body.storageLocation ?? "", ocrConfidence: body.ocrConfidence ?? 0, thumbnailUrl: body.thumbnailUrl ?? null,
       },

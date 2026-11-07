@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from "react"
 import { useSearchParams } from "next/navigation"
-import { ARCHIVE_CATEGORIES } from "@/lib/mock-data"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -69,6 +68,14 @@ export function AiSearchContent() {
   const [hasSearched, setHasSearched] = useState(false)
   const [filterYear, setFilterYear] = useState<string>("all")
   const [filterCategory, setFilterCategory] = useState<string>("all")
+  const [dbCategories, setDbCategories] = useState<{ id: string; name: string }[]>([])
+
+  useEffect(() => {
+    fetch("/api/categories")
+      .then((r) => r.json())
+      .then((d) => { if (d.success) setDbCategories(d.categories) })
+      .catch(() => {})
+  }, [])
 
   const handleSearch = async (customQ?: string) => {
     const qToUse = customQ !== undefined ? customQ : query
@@ -283,7 +290,7 @@ export function AiSearchContent() {
                 className="h-8 text-xs rounded-xl border border-border bg-card px-2.5 text-foreground font-medium"
               >
                 <option value="all">Semua Kategori</option>
-                {ARCHIVE_CATEGORIES.map((cat) => (
+                {dbCategories.map((cat) => (
                   <option key={cat.id} value={cat.name}>
                     {cat.name}
                   </option>
