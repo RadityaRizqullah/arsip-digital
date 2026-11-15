@@ -4,7 +4,7 @@ import { apiError, requireUser } from "@/lib/auth"
 
 export async function GET(req: NextRequest) {
   try {
-    await requireUser()
+    await requireUser(["admin"])
     const { searchParams } = new URL(req.url)
     const search = searchParams.get("search") ?? ""
     const actionType = searchParams.get("actionType") ?? ""
@@ -34,7 +34,9 @@ export async function GET(req: NextRequest) {
       }),
       prisma.auditLog.count({ where }),
     ])
-    return NextResponse.json({ success: true, logs, total })
+    // BigInt ids cannot be serialized by JSON.stringify — convert to string first.
+    const serializable = logs.map((l) => ({ ...l, id: String(l.id) }))
+    return NextResponse.json({ success: true, logs: serializable, total })
   } catch (err) {
     return apiError(err)
   }

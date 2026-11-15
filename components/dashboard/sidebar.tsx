@@ -21,10 +21,10 @@ import { usePathname } from "next/navigation"
 
 const menuItems = [
   { icon: LayoutDashboard, label: "Dashboard", href: "/" },
-  { icon: FolderKanban, label: "Dokumen Arsip", badge: "1.420", href: "/documents" },
+  { icon: FolderKanban, label: "Dokumen Arsip", href: "/documents" },
   { icon: Sparkles, label: "Pencarian AI", badge: "Smart", href: "/search" },
   { icon: UploadCloud, label: "Unggah Dokumen", href: "/upload" },
-  { icon: FileCheck2, label: "Dokumen Saya", badge: "8", href: "/my-documents" },
+  { icon: FileCheck2, label: "Dokumen Saya", href: "/my-documents" },
 ]
 
 const generalItems = [

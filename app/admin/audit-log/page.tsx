@@ -87,6 +87,8 @@ export default function AdminAuditLogPage() {
           details: l.details,
           status: l.status as "SUCCESS" | "WARNING" | "INFO",
         })))
+      } else {
+        toast({ variant: "destructive", title: "Gagal memuat log audit", description: data.error ?? "Silakan coba lagi." })
       }
     } catch (e) {
       toast({ variant: "destructive", title: "Gagal memuat log audit", description: "Silakan coba lagi." })

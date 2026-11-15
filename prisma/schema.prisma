@@ -129,3 +129,26 @@ enum Role {
   admin
   pegawai
 }
+
+model DocumentUploadJob {
+  id                String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  userId            String?  @map("user_id")
+  status            String   @default("uploaded")
+  currentStep       Int      @default(1) @map("current_step")
+  progress          Int      @default(0)
+  filePath          String   @map("file_path")
+  originalName      String   @default("") @map("original_name")
+  fileType          String   @default("") @map("file_type")
+  fileSize          String   @default("") @map("file_size")
+  extractedText     String?  @map("extracted_text")
+  ocrEngine         String?  @map("ocr_engine")
+  suggestedMetadata Json?    @map("suggested_metadata")
+  finalMetadata     Json?    @map("final_metadata")
+  errorMessage      String?  @map("error_message")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  @@index([userId])
+  @@index([status])
+  @@map("document_upload_jobs")
+}

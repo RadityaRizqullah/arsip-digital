@@ -32,6 +32,12 @@ import {
   Camera,
 } from "lucide-react"
 import Link from "next/link"
+import {
+  saveFileToCache,
+  getFileFromCache,
+  clearFileCache,
+  cleanupOldFiles,
+} from "@/lib/file-persistence"
 // ARCHIVE_CATEGORIES removed â€“ categories are now fetched from the API
 
 type UploadStep = 1 | 2 | 3 | 4 | 5
@@ -50,31 +56,363 @@ const EMPTY_METADATA = {
   tags: "",
 }
 
+// ── Wizard state persistence ──────────────────────────────────────────────────
+// Primary source of truth: DB job record (via /api/upload-jobs/[id]).
+// Secondary: sessionStorage — used as a fast local cache so the UI can restore
+// instantly on the same browser session without a full round-trip.
+// File objects cannot be serialised — rawFile is intentionally omitted.
+// Non-scanned files that had a rawFile will restore on steps ≥ 3 (OCR already
+// done); step 2 requires the file, so we fall back to step 1 in that case.
+
+const WIZARD_KEY = "upload_wizard_state"
+// Stores the active job ID in localStorage so it survives page closes
+const JOB_ID_KEY = "upload_active_job_id"
+
+type SerializedFile = {
+  name: string
+  size: string
+  type: string
+  scanned?: boolean
+  scanFileUrl?: string
+  scanStoragePath?: string
+  scanFileType?: string
+  scanFileSizeKb?: number
+  hadRawFile?: boolean  // true when original had rawFile (non-scanned upload)
+  tempPath?: string     // temporary storage path for file persistence
+}
+
+type WizardSnapshot = {
+  currentStep: UploadStep
+  uploadedFile: SerializedFile | null
+  ocrProgress: number
+  ocrText: string
+  ocrEngine: string | null
+  ocrError: string | null
+  metadata: typeof EMPTY_METADATA
+  aiLoading: boolean
+  aiError: string | null
+  savedDocId: string | null
+}
+
+function loadWizardSnapshot(): WizardSnapshot | null {
+  try {
+    const raw = sessionStorage.getItem(WIZARD_KEY)
+    if (!raw) return null
+    return JSON.parse(raw) as WizardSnapshot
+  } catch {
+    return null
+  }
+}
+
+function saveWizardSnapshot(snap: WizardSnapshot) {
+  try {
+    sessionStorage.setItem(WIZARD_KEY, JSON.stringify(snap))
+  } catch {}
+}
+
+function clearWizardSnapshot() {
+  try {
+    sessionStorage.removeItem(WIZARD_KEY)
+  } catch {}
+}
+
 export function UploadWorkflow() {
+  // ── Hydration-safe snapshot loading ──────────────────────────────────────
+  // All state is initialised from SSR-safe defaults on the first render.
+  // After mount we: (1) read sessionStorage for fast restore, (2) fetch the
+  // active DB job for cross-session/cross-device restore.
+  const [mounted, setMounted] = useState(false)
+
+  // Active DB job ID — stored in localStorage so it survives page closes
+  const [activeJobId, setActiveJobId] = useState<string | null>(null)
+  // Polling state for background processing
+  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
   const [currentStep, setCurrentStep] = useState<UploadStep>(1)
   const [uploadedFile, setUploadedFile] = useState<{
     name: string
     size: string
     type: string
     rawFile?: File
-    scanned?: boolean          // true when coming from the camera scanner
-    scanFileUrl?: string       // pre-saved URL from scan pipeline
+    scanned?: boolean
+    scanFileUrl?: string
     scanStoragePath?: string
     scanFileType?: string
     scanFileSizeKb?: number
+    tempPath?: string
   } | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  // Stable object URL for the preview panel — recomputed only when rawFile changes,
-  // not on every render. This prevents the iframe/img from reloading while the
-  // user types in form fields. The previous URL is revoked to avoid memory leaks.
+  // ── Mount effect: restore from DB job → sessionStorage → step 1 ─────────
+  // Primary restore: fetch the active job from DB (survives browser close).
+  // Fallback: sessionStorage snapshot (same-session only).
+  const didRestoreRef = useRef(false)
+  useEffect(() => {
+    if (didRestoreRef.current) return
+    didRestoreRef.current = true
+    setMounted(true)
+
+    cleanupOldFiles().catch(() => {})
+
+    // ── Helper: restore from sessionStorage (same-session fallback) ──────────
+    function restoreFromSessionStorage() {
+      const saved = loadWizardSnapshot()
+      if (!saved) return
+
+      const sf = saved.uploadedFile
+      let targetStep: UploadStep = saved.currentStep
+
+      setOcrProgress(saved.ocrProgress)
+      setOcrText(saved.ocrText)
+      setOcrEngine(saved.ocrEngine)
+      setOcrError(saved.ocrError)
+      setMetadata(saved.metadata)
+      setAiError(saved.aiError)
+      setSavedDocId(saved.savedDocId)
+
+      if (!sf) { setCurrentStep(1); return }
+
+      const restoredFile = {
+        name: sf.name,
+        size: sf.size,
+        type: sf.type,
+        ...(sf.scanned         ? { scanned: sf.scanned }                       : {}),
+        ...(sf.scanFileUrl     ? { scanFileUrl: sf.scanFileUrl }               : {}),
+        ...(sf.scanStoragePath ? { scanStoragePath: sf.scanStoragePath }       : {}),
+        ...(sf.scanFileType    ? { scanFileType: sf.scanFileType }             : {}),
+        ...(sf.scanFileSizeKb != null ? { scanFileSizeKb: sf.scanFileSizeKb } : {}),
+        ...(sf.tempPath        ? { tempPath: sf.tempPath }                     : {}),
+      }
+      setUploadedFile(restoredFile)
+
+      // Case A: OCR finished but user hasn't advanced yet
+      if (saved.currentStep === 2 && saved.ocrProgress >= 100 && saved.ocrText) {
+        if (saved.aiLoading || (saved.ocrText && !saved.metadata.title)) {
+          setCurrentStep(3)
+          pendingResumeAi.current = saved.ocrText
+        } else {
+          targetStep = aiSuggestEnabledRef.current ? 3 : 4
+          setCurrentStep(targetStep)
+        }
+        return
+      }
+
+      // Case B: Mid-OCR — re-run OCR once file is available
+      if (saved.currentStep === 2 && sf.hadRawFile && (sf.tempPath || sf.scanned)) {
+        setCurrentStep(2)
+        setOcrProgress(10)
+        if (sf.scanned) { setCurrentStep(3); return }
+        if (sf.tempPath) {
+          fetch(`/api/upload/temp?path=${encodeURIComponent(sf.tempPath)}`)
+            .then(res => { if (!res.ok) throw new Error("not found"); return res.blob() })
+            .then(blob => {
+              const mimeType = sf.type === "PDF" ? "application/pdf" : `image/${sf.type.toLowerCase()}`
+              const rawFile = new File([blob], sf.name, { type: mimeType })
+              setUploadedFile(prev => (prev ? { ...prev, rawFile } : null))
+              pendingResumeFile.current = rawFile
+            })
+            .catch(() => { setCurrentStep(1); setUploadedFile(null); clearWizardSnapshot() })
+        } else {
+          getFileFromCache("upload_workflow_file")
+            .then(cached => {
+              if (cached) { setUploadedFile(prev => (prev ? { ...prev, rawFile: cached } : null)); pendingResumeFile.current = cached }
+              else { setCurrentStep(1); setUploadedFile(null); clearWizardSnapshot() }
+            })
+            .catch(() => { setCurrentStep(1); setUploadedFile(null); clearWizardSnapshot() })
+        }
+        return
+      }
+
+      // Case C: AI suggest mid-flight
+      if (saved.aiLoading && saved.currentStep === 3 && saved.ocrText) {
+        setCurrentStep(3)
+        pendingResumeAi.current = saved.ocrText
+        return
+      }
+
+      // Case D: Normal restore
+      setCurrentStep(targetStep)
+      if (sf.hadRawFile && !sf.scanned) {
+        const restoreRaw = (fallback: () => void) => {
+          if (sf.tempPath) {
+            fetch(`/api/upload/temp?path=${encodeURIComponent(sf.tempPath)}`)
+              .then(res => { if (!res.ok) throw new Error("not found"); return res.blob() })
+              .then(blob => {
+                const mimeType = sf.type === "PDF" ? "application/pdf" : `image/${sf.type.toLowerCase()}`
+                const rawFile = new File([blob], sf.name, { type: mimeType })
+                setUploadedFile(prev => (prev ? { ...prev, rawFile } : null))
+              })
+              .catch(fallback)
+          } else { fallback() }
+        }
+        restoreRaw(() => {
+          getFileFromCache("upload_workflow_file")
+            .then(cached => { if (cached) setUploadedFile(prev => (prev ? { ...prev, rawFile: cached } : null)) })
+            .catch(() => {})
+        })
+      }
+    }
+
+    // ── Primary: restore from DB job ─────────────────────────────────────────
+    let storedJobId: string | null = null
+    try { storedJobId = localStorage.getItem(JOB_ID_KEY) } catch {}
+
+    if (!storedJobId) { restoreFromSessionStorage(); return }
+
+    fetch(`/api/upload-jobs/${storedJobId}`)
+      .then(r => r.json())
+      .then(d => {
+        if (!d.success || !d.job) { restoreFromSessionStorage(); return }
+
+        const job = d.job
+        const dbStatus: string = job.status
+
+        // Completed jobs are done — clear and start fresh
+        if (dbStatus === "completed") { clearActiveJob(); restoreFromSessionStorage(); return }
+
+        setActiveJobId(storedJobId)
+
+        // Restore file info display
+        setUploadedFile({
+          name: job.originalName || "document",
+          size: job.fileSize || "",
+          type: job.fileType || "",
+          tempPath: job.filePath,
+        })
+
+        // Restore OCR results
+        if (job.extractedText) { setOcrText(job.extractedText); setOcrProgress(100) }
+        if (job.ocrEngine) setOcrEngine(job.ocrEngine)
+
+        // Restore AI suggested metadata
+        if (job.suggestedMetadata) {
+          const s = job.suggestedMetadata as Record<string, string>
+          setMetadata(prev => ({
+            ...prev,
+            title: s.title ?? prev.title,
+            documentNumber: s.documentNumber ?? prev.documentNumber,
+            year: s.year ?? prev.year,
+            date: s.date ?? prev.date,
+            applicantName: s.applicantName ?? prev.applicantName,
+            applicantNik: s.applicantNik ?? prev.applicantNik,
+            description: s.description ?? prev.description,
+            tags: s.tags ?? prev.tags,
+          }))
+        }
+
+        // User-saved final metadata takes precedence
+        if (job.finalMetadata) {
+          const f = job.finalMetadata as Record<string, string>
+          setMetadata(prev => ({ ...prev, ...f }))
+        }
+
+        if (dbStatus === "processing_ocr" || dbStatus === "queued" || dbStatus === "processing_ai") {
+          setCurrentStep(2)
+          setOcrProgress(dbStatus === "processing_ai" ? 60 : 20)
+          startPolling(storedJobId!)
+        } else if (dbStatus === "awaiting_review") {
+          setCurrentStep(job.currentStep as UploadStep)
+        } else if (dbStatus === "failed") {
+          setCurrentStep(job.currentStep as UploadStep)
+          setOcrError(job.errorMessage ?? "Terjadi kesalahan saat memproses dokumen.")
+        } else {
+          // "uploaded" — back to step 1
+          setCurrentStep(1)
+        }
+      })
+      .catch(() => restoreFromSessionStorage())
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Ref used by the mount effect to hand a freshly-fetched File directly
+  // to runOcrAndProceed without relying on a stale closure over uploadedFile.
+  const pendingResumeFile = useRef<File | null>(null)
+
+  // Ref always tracking the current uploaded file — lets runOcrAndProceed
+  // read the latest value even when called from a stale closure.
+  const uploadedFileRef = useRef(uploadedFile)
+  useEffect(() => { uploadedFileRef.current = uploadedFile }, [uploadedFile])
+
+  // Ref tracking current aiSuggestEnabled for use inside async closures
+  const aiSuggestEnabledRef = useRef(true)
+
+  // ── Job polling helpers ───────────────────────────────────────────────────
+  function clearActiveJob() {
+    try { localStorage.removeItem(JOB_ID_KEY) } catch {}
+    setActiveJobId(null)
+    if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null }
+  }
+
+  function startPolling(jobId: string) {
+    if (pollingRef.current) return // already polling
+    pollingRef.current = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/upload-jobs/${jobId}`)
+        const d = await res.json()
+        if (!d.success || !d.job) return
+
+        const job = d.job
+        const status: string = job.status
+
+        // Update progress bar
+        setOcrProgress(job.progress ?? 0)
+
+        if (status === "processing_ai") {
+          setOcrProgress(60)
+        }
+
+        if (status === "awaiting_review" || status === "failed" || status === "completed") {
+          // Stop polling
+          if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null }
+
+          if (status === "awaiting_review") {
+            // Apply results
+            if (job.extractedText) setOcrText(job.extractedText)
+            if (job.ocrEngine) setOcrEngine(job.ocrEngine)
+            setOcrProgress(100)
+
+            if (job.suggestedMetadata) {
+              const s = job.suggestedMetadata as Record<string, string>
+              setMetadata(prev => ({
+                ...prev,
+                title: s.title ?? prev.title,
+                documentNumber: s.documentNumber ?? prev.documentNumber,
+                year: s.year ?? prev.year,
+                date: s.date ?? prev.date,
+                applicantName: s.applicantName ?? prev.applicantName,
+                applicantNik: s.applicantNik ?? prev.applicantNik,
+                description: s.description ?? prev.description,
+                tags: s.tags ?? prev.tags,
+              }))
+            }
+            setCurrentStep(job.currentStep as UploadStep)
+          } else if (status === "failed") {
+            setOcrProgress(100)
+            setOcrError(job.errorMessage ?? "Terjadi kesalahan saat memproses dokumen.")
+            setCurrentStep(job.currentStep as UploadStep > 2 ? job.currentStep as UploadStep : 2)
+          }
+        }
+      } catch {
+        // Network error — keep polling, will recover on reconnect
+      }
+    }, 3000)
+  }
+
+  // Stop polling on unmount
+  useEffect(() => {
+    return () => {
+      if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null }
+    }
+  }, [])
+
+  // Stable object URL for the preview panel — recomputed only when rawFile changes.
   const previewObjectUrl = useMemo(() => {
     if (!uploadedFile?.rawFile) return null
     return URL.createObjectURL(uploadedFile.rawFile)
   }, [uploadedFile?.rawFile])
 
-  // Revoke the object URL when unmounting or when it changes.
+  // Revoke the object URL on unmount or when it changes.
   useEffect(() => {
     return () => {
       if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl)
@@ -99,15 +437,14 @@ export function UploadWorkflow() {
   const [aiSuggestEnabled, setAiSuggestEnabled] = useState(true)
 
   // ── Camera scan completion handler ──────────────────────────────────────
-  // Called by ScanDialog once the image has been cropped and OCR'd.
-  // We pre-populate the OCR state and jump straight to step 3 (AI suggest).
   const pendingScanAiRef = useRef<string | null>(null)
+
+  // pendingResumeAi holds the ocrText to re-run AI suggest after mount
+  const pendingResumeAi = useRef<string | null>(null)
 
   const handleScanComplete = useCallback((result: ScanResult) => {
     setScanDialogOpen(false)
 
-    // Represent the scanned document as an "uploaded file" (no rawFile —
-    // the Python service already saved it to /uploads).
     setUploadedFile({
       name: result.filename,
       size: `${result.fileSizeKb} KB`,
@@ -119,7 +456,6 @@ export function UploadWorkflow() {
       scanFileSizeKb: result.fileSizeKb,
     })
 
-    // Populate OCR state (same structure as runOcrAndProceed)
     setOcrText(result.text ?? "")
     setOcrEngine(result.ocr_engine ?? "paddleocr")
     setOcrError(null)
@@ -142,12 +478,12 @@ export function UploadWorkflow() {
     }
   }, [aiSuggestEnabled])
 
-  // Fire AI suggestion once step 3 is active after a scan
+  // Fire AI suggestion once step 3 is active (scan completion OR resume after refresh)
   useEffect(() => {
-    if (currentStep === 3 && pendingScanAiRef.current) {
-      const text = pendingScanAiRef.current
+    const text = pendingScanAiRef.current ?? pendingResumeAi.current
+    if (currentStep === 3 && text) {
       pendingScanAiRef.current = null
-      // fetchAiSuggestions is called directly — defined later in same scope
+      pendingResumeAi.current = null
       ;(async () => {
         setAiLoading(true)
         setAiError(null)
@@ -163,8 +499,6 @@ export function UploadWorkflow() {
             ...prev,
             title: data.metadata.title ?? "",
             documentNumber: data.metadata.documentNumber ?? "",
-            // category intentionally not set — user must pick from /admin/categories
-            // storageLocation intentionally not set — filled by staff
             classificationCode: "",
             year: data.metadata.year ?? new Date().getFullYear().toString(),
             date: data.metadata.date ?? "",
@@ -209,13 +543,59 @@ export function UploadWorkflow() {
       .catch(() => {})
   }, [])
 
-  // Fetch AI Suggest setting
+  // ── Persist wizard state to sessionStorage ──────────────────────────────
+  // Only write after mount — the first render always has default state and
+  // would clobber a valid saved snapshot before the mount effect reads it.
+  useEffect(() => {
+    if (!mounted) return
+    // Don't persist the "completed" step as there's nothing to resume
+    if (currentStep === 5 && savedDocId) return
+    const snap: WizardSnapshot = {
+      currentStep,
+      uploadedFile: uploadedFile
+        ? {
+            name: uploadedFile.name,
+            size: uploadedFile.size,
+            type: uploadedFile.type,
+            scanned: uploadedFile.scanned,
+            scanFileUrl: uploadedFile.scanFileUrl,
+            scanStoragePath: uploadedFile.scanStoragePath,
+            scanFileType: uploadedFile.scanFileType,
+            scanFileSizeKb: uploadedFile.scanFileSizeKb,
+            tempPath: uploadedFile.tempPath,
+            hadRawFile: !!uploadedFile.rawFile,
+          }
+        : null,
+      ocrProgress,
+      ocrText,
+      ocrEngine,
+      ocrError,
+      metadata,
+      aiLoading,
+      aiError,
+      savedDocId,
+    }
+    saveWizardSnapshot(snap)
+
+    // Also sync wizard step to DB job so cross-device restore lands correctly
+    if (activeJobId && currentStep !== 2) {
+      fetch(`/api/upload-jobs/${activeJobId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentStep }),
+      }).catch(() => {})
+    }
+  }, [mounted, currentStep, uploadedFile, ocrProgress, ocrText, ocrEngine, ocrError, metadata, aiLoading, aiError, savedDocId, activeJobId])
+
+  // Fetch AI Suggest setting — also keep the ref in sync for use inside async closures
   useEffect(() => {
     fetch("/api/settings")
       .then((r) => r.json())
       .then((d) => {
         if (d.success) {
-          setAiSuggestEnabled(d.settings?.ai_suggest_enabled !== "false")
+          const enabled = d.settings?.ai_suggest_enabled !== "false"
+          setAiSuggestEnabled(enabled)
+          aiSuggestEnabledRef.current = enabled
         }
       })
       .catch(() => {})
@@ -230,22 +610,73 @@ export function UploadWorkflow() {
   const handleFileSelect = (file: File) => {
     const ext = file.name.split(".").pop()?.toUpperCase() ?? ""
     const knownTypes = ["PDF", "JPG", "JPEG", "PNG"]
-    if (!knownTypes.includes(ext) || file.size > 20 * 1024 * 1024) {
-      setSaveError("Gunakan file PDF, JPG, atau PNG dengan ukuran maksimal 20MB.")
+    if (!knownTypes.includes(ext) || file.size > 30 * 1024 * 1024) {
+      setSaveError("Gunakan file PDF, JPG, atau PNG dengan ukuran maksimal 30MB.")
       return
     }
-    setUploadedFile({
-      name: file.name,
-      size: formatFileSize(file.size),
-      type: ext === "JPEG" ? "JPG" : ext,
-      rawFile: file,
-    })
+
     setMetadata({ ...EMPTY_METADATA })
     setSavedDocId(null)
     setSaveError(null)
     setAiError(null)
     setOcrError(null)
     setOcrEngine(null)
+
+    // Create a persistent DB job — also save to IndexedDB as same-session backup
+    saveFileToCache("upload_workflow_file", file).catch(() => {})
+
+    const formData = new FormData()
+    formData.append("file", file)
+
+    fetch("/api/upload-jobs", { method: "POST", body: formData })
+      .then(res => res.json())
+      .then(data => {
+        if (data.success) {
+          const jobId: string = data.jobId
+          // Persist job ID so it survives page closes
+          try { localStorage.setItem(JOB_ID_KEY, jobId) } catch {}
+          setActiveJobId(jobId)
+          setUploadedFile({
+            name: file.name,
+            size: formatFileSize(file.size),
+            type: ext === "JPEG" ? "JPG" : ext,
+            rawFile: file,
+            tempPath: data.filename,
+          })
+        } else {
+          // Fallback: no DB job — still allow in-session workflow
+          setUploadedFile({
+            name: file.name,
+            size: formatFileSize(file.size),
+            type: ext === "JPEG" ? "JPG" : ext,
+            rawFile: file,
+          })
+        }
+      })
+      .catch(() => {
+        // Network error — fallback to legacy temp upload
+        const legacyForm = new FormData()
+        legacyForm.append("file", file)
+        fetch("/api/upload/temp", { method: "POST", body: legacyForm })
+          .then(r => r.json())
+          .then(d => {
+            setUploadedFile({
+              name: file.name,
+              size: formatFileSize(file.size),
+              type: ext === "JPEG" ? "JPG" : ext,
+              rawFile: file,
+              ...(d.success ? { tempPath: d.tempPath } : {}),
+            })
+          })
+          .catch(() => {
+            setUploadedFile({
+              name: file.name,
+              size: formatFileSize(file.size),
+              type: ext === "JPEG" ? "JPG" : ext,
+              rawFile: file,
+            })
+          })
+      })
   }
 
   const handleDrop = useCallback((e: React.DragEvent<HTMLDivElement>) => {
@@ -265,8 +696,39 @@ export function UploadWorkflow() {
     setIsDragging(false)
   }, [])
 
-  const runOcrAndProceed = async () => {
-    if (!uploadedFile?.rawFile) return
+  // ── Core OCR trigger ─────────────────────────────────────────────────────
+  // When a DB job ID exists: trigger background processing and poll for results.
+  // Fallback (scan workflow or no-job): run OCR inline as before.
+  const runOcrAndProceed = async (explicitFile?: File) => {
+    const currentFile = explicitFile ?? uploadedFileRef.current?.rawFile
+
+    // ── DB-job path: trigger background processing ──────────────────────────
+    const currentJobId = activeJobId
+    if (currentJobId && !explicitFile) {
+      setCurrentStep(2)
+      setOcrProgress(10)
+      setAiError(null)
+      setOcrError(null)
+      setOcrEngine(null)
+
+      try {
+        const res = await fetch(`/api/upload-jobs/${currentJobId}/process`, { method: "POST" })
+        const data = await res.json()
+        if (!res.ok || !data.success) throw new Error(data.error ?? "Failed to start processing")
+        // Start polling for status updates
+        startPolling(currentJobId)
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        setOcrError(`Gagal memulai pemroses: ${msg}`)
+        setOcrProgress(100)
+        setTimeout(() => setCurrentStep(aiSuggestEnabledRef.current ? 3 : 4), 400)
+      }
+      return
+    }
+
+    // ── Inline OCR path: scan workflow or no-job fallback ──────────────────
+    if (!currentFile) return
+
     setCurrentStep(2)
     setOcrProgress(10)
     setAiError(null)
@@ -274,20 +736,16 @@ export function UploadWorkflow() {
     setOcrEngine(null)
 
     const form = new FormData()
-    form.append("file", uploadedFile.rawFile, uploadedFile.name)
+    const fileName = uploadedFileRef.current?.name ?? currentFile.name
+    form.append("file", currentFile, fileName)
 
     let extractedText = ""
     try {
       setOcrProgress(30)
-      const res = await fetch("/api/ocr", {
-        method: "POST",
-        body: form,
-      })
+      const res = await fetch("/api/ocr", { method: "POST", body: form })
       setOcrProgress(80)
       const data = await res.json()
-      if (!res.ok || !data.success) {
-        throw new Error(data.error ?? "OCR service error")
-      }
+      if (!res.ok || !data.success) throw new Error(data.error ?? "OCR service error")
       extractedText = (data.text as string) ?? ""
       setOcrEngine((data.ocrEngine as string) ?? null)
     } catch (err) {
@@ -295,9 +753,9 @@ export function UploadWorkflow() {
       setOcrError(msg)
       setOcrProgress(100)
       setTimeout(() => {
-        if (aiSuggestEnabled) {
+        if (aiSuggestEnabledRef.current) {
           setCurrentStep(3)
-          if (extractedText) fetchAiSuggestions(extractedText)
+          if (extractedText) pendingScanAiRef.current = extractedText
         } else {
           setCurrentStep(4)
         }
@@ -308,14 +766,30 @@ export function UploadWorkflow() {
     setOcrText(extractedText)
     setOcrProgress(100)
     setTimeout(() => {
-      if (aiSuggestEnabled) {
+      if (aiSuggestEnabledRef.current) {
         setCurrentStep(3)
-        fetchAiSuggestions(extractedText)
+        pendingScanAiRef.current = extractedText
       } else {
         setCurrentStep(4)
       }
     }, 400)
   }
+
+  // ── Effect: resume OCR when the mount effect has fetched the file ────────
+  // The mount effect stores the recovered File in pendingResumeFile.
+  // When uploadedFile.rawFile is set (by the mount effect's setUploadedFile),
+  // this effect fires and kicks off OCR with the confirmed fresh file.
+  const ocrResumeStarted = useRef(false)
+  useEffect(() => {
+    if (ocrResumeStarted.current) return
+    if (!pendingResumeFile.current) return
+    if (!uploadedFile?.rawFile) return
+    ocrResumeStarted.current = true
+    const file = pendingResumeFile.current
+    pendingResumeFile.current = null
+    runOcrAndProceed(file)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uploadedFile?.rawFile])
 
   const fetchAiSuggestions = async (text: string) => {
     setAiLoading(true)
@@ -378,6 +852,22 @@ export function UploadWorkflow() {
         fileSize = `${uploadedFile.scanFileSizeKb ?? 0} KB`
         fileUrl = uploadedFile.scanFileUrl ?? ""
         storagePath = uploadedFile.scanStoragePath ?? uploadedFile.name
+      } else if (uploadedFile.tempPath) {
+        // File was temporarily uploaded and persisted across page reload
+        // Move it to permanent storage
+        const moveRes = await fetch("/api/upload/temp", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tempPath: uploadedFile.tempPath }),
+        })
+        const moveData = await moveRes.json()
+        if (!moveRes.ok || !moveData.success) {
+          throw new Error(moveData.error ?? "Gagal memindahkan file")
+        }
+        fileType = uploadedFile.type
+        fileSize = uploadedFile.size
+        fileUrl = `/api/files/${encodeURIComponent(moveData.filename)}`
+        storagePath = moveData.filename
       } else {
         if (!uploadedFile.rawFile) {
           setSaveError("Pilih file dokumen terlebih dahulu.")
@@ -452,6 +942,26 @@ export function UploadWorkflow() {
         throw new Error(data.error ?? "Gagal menyimpan metadata dokumen")
       }
       setSavedDocId(data.id)
+
+      // Mark DB job as completed and clear the job ID
+      if (activeJobId) {
+        fetch(`/api/upload-jobs/${activeJobId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "completed" }),
+        }).catch(() => {})
+        clearActiveJob()
+      }
+
+      // Clean up temp file and cache after successful save
+      if (uploadedFile.tempPath) {
+        fetch(`/api/upload/temp?path=${encodeURIComponent(uploadedFile.tempPath)}`, {
+          method: "DELETE",
+        }).catch(() => {})
+      }
+      clearFileCache("upload_workflow_file").catch(() => {})
+
+      clearWizardSnapshot()
       setCurrentStep(5)
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
@@ -462,6 +972,18 @@ export function UploadWorkflow() {
   }
 
   const handleReset = () => {
+    // Clear DB job ID from localStorage and stop polling
+    clearActiveJob()
+
+    // Clean up temp file if exists
+    if (uploadedFile?.tempPath) {
+      fetch(`/api/upload/temp?path=${encodeURIComponent(uploadedFile.tempPath)}`, {
+        method: "DELETE",
+      }).catch(() => {})
+    }
+
+    clearWizardSnapshot()
+    clearFileCache("upload_workflow_file").catch(() => {})
     setCurrentStep(1)
     setUploadedFile(null)
     setOcrProgress(0)
@@ -615,7 +1137,7 @@ export function UploadWorkflow() {
                 Ganti Berkas
               </Button>
               <Button
-                onClick={uploadedFile?.scanned ? () => setCurrentStep(3) : runOcrAndProceed}
+                onClick={uploadedFile?.scanned ? () => setCurrentStep(3) : () => runOcrAndProceed()}
                 className="rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-bold gap-1.5"
               >
                 <ScanLine className="w-3.5 h-3.5" />
@@ -730,11 +1252,21 @@ export function UploadWorkflow() {
           </div>
 
           {aiLoading && (
-            <div className="flex flex-col items-center gap-4 py-8">
-              <Loader2 className="w-10 h-10 text-primary animate-spin" />
-              <p className="text-sm text-muted-foreground">
-                Model AI sedang mengekstrak metadata dari dokumen...
-              </p>
+            <div className="space-y-3">
+              <div className="flex flex-col items-center gap-3 py-4">
+                <Loader2 className="w-8 h-8 text-primary animate-spin" />
+                <p className="text-sm text-muted-foreground">
+                  Model AI sedang mengekstrak metadata dari dokumen...
+                </p>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="p-3 rounded-xl bg-muted/40 border border-border/60 animate-pulse space-y-2">
+                    <div className="h-2.5 w-1/2 rounded bg-muted-foreground/20" />
+                    <div className="h-4 w-3/4 rounded bg-muted-foreground/20" />
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
@@ -751,45 +1283,53 @@ export function UploadWorkflow() {
             </div>
           )}
 
-          {!aiLoading && !aiError && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-              <div className="p-3 rounded-xl bg-muted/40 border border-border/60">
-                <span className="text-[11px] text-muted-foreground font-semibold">
-                  Nomor Surat Terdeteksi:
-                </span>
-                <p className="font-mono font-bold text-foreground mt-0.5 text-sm">
-                  {metadata.documentNumber || "â€”"}
-                </p>
+          {!aiLoading && !aiError && (() => {
+            const fields = [
+              { label: "Nomor Surat Terdeteksi:", value: metadata.documentNumber, mono: true },
+              { label: "Nama Pemohon:", value: metadata.applicantName, mono: false },
+              { label: "NIK Terdeteksi:", value: metadata.applicantNik, mono: true },
+              { label: "Tanggal Dokumen:", value: metadata.date, mono: false },
+              { label: "Tahun:", value: metadata.year, mono: false },
+              { label: "Tag / Kata Kunci:", value: metadata.tags, mono: false },
+            ].filter((f) => f.value && f.value.trim() !== "")
+
+            const titleValue = metadata.title?.trim()
+
+            return (
+              <div className="space-y-3 text-xs">
+                {titleValue && (
+                  <div className="p-3 rounded-xl bg-primary/5 border border-primary/20">
+                    <span className="text-[11px] text-primary font-semibold">Judul Dokumen Terdeteksi:</span>
+                    <p className="font-bold text-foreground mt-0.5 text-sm leading-snug">{titleValue}</p>
+                  </div>
+                )}
+                {fields.length > 0 && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {fields.map((f) => (
+                      <div key={f.label} className="p-3 rounded-xl bg-muted/40 border border-border/60">
+                        <span className="text-[11px] text-muted-foreground font-semibold">{f.label}</span>
+                        <p className={`font-bold text-foreground mt-0.5 text-sm${f.mono ? " font-mono" : ""}`}>{f.value}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {metadata.description?.trim() && (
+                  <div className="p-3 rounded-xl bg-muted/40 border border-border/60">
+                    <span className="text-[11px] text-muted-foreground font-semibold">Ringkasan / Deskripsi:</span>
+                    <p className="text-foreground mt-0.5 leading-relaxed">{metadata.description}</p>
+                  </div>
+                )}
+                {!titleValue && fields.length === 0 && !metadata.description?.trim() && (
+                  <div className="text-center py-4 text-muted-foreground text-xs">
+                    AI tidak dapat mengekstrak metadata dari teks OCR ini. Silakan isi metadata secara manual.
+                  </div>
+                )}
               </div>
-              <div className="p-3 rounded-xl bg-muted/40 border border-border/60">
-                <span className="text-[11px] text-muted-foreground font-semibold">
-                  Kategori Terklasifikasi:
-                </span>
-                <p className="font-bold text-primary mt-0.5 text-sm">
-                  {metadata.category || "â€”"}
-                </p>
-              </div>
-              <div className="p-3 rounded-xl bg-muted/40 border border-border/60">
-                <span className="text-[11px] text-muted-foreground font-semibold">
-                  Nama Pemohon:
-                </span>
-                <p className="font-bold text-foreground mt-0.5 text-sm">
-                  {metadata.applicantName || "â€”"}
-                </p>
-              </div>
-              <div className="p-3 rounded-xl bg-muted/40 border border-border/60">
-                <span className="text-[11px] text-muted-foreground font-semibold">
-                  NIK Terdeteksi:
-                </span>
-                <p className="font-mono font-bold text-foreground mt-0.5 text-sm">
-                  {metadata.applicantNik || "â€”"}
-                </p>
-              </div>
-            </div>
-          )}
+            )
+          })()}
 
           {!aiLoading && ocrError && (
-            <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3 text-xs text-amber-700 space-y-1">
+            <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3 text-xs text-amber-700 space-y-2">
               <p className="font-semibold">Peringatan OCR Service</p>
               <p>{ocrError}</p>
               <p className="text-muted-foreground">
@@ -798,6 +1338,24 @@ export function UploadWorkflow() {
                   python python/ocr_service.py
                 </code>
               </p>
+              {activeJobId && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-xs rounded-xl"
+                  onClick={() => {
+                    setOcrError(null)
+                    setOcrProgress(5)
+                    fetch(`/api/upload-jobs/${activeJobId}/process`, { method: "PUT" })
+                      .then(r => r.json())
+                      .then(d => { if (d.success) startPolling(activeJobId) })
+                      .catch(() => {})
+                  }}
+                >
+                  <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                  Coba Lagi
+                </Button>
+              )}
             </div>
           )}
 
@@ -811,7 +1369,17 @@ export function UploadWorkflow() {
                   </span>
                 )}
               </div>
-              &ldquo;{ocrText.slice(0, 400)}{ocrText.length > 400 ? "â€¦" : ""}&rdquo;
+              &ldquo;{ocrText.slice(0, 400)}{ocrText.length > 400 ? "…" : ""}&rdquo;
+            </div>
+          )}
+
+          {/* Warn on step 3 when a non-scanned file was lost after page refresh */}
+          {uploadedFile && !uploadedFile.scanned && !uploadedFile.rawFile && (
+            <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3 text-xs text-amber-700 dark:text-amber-400 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                File <strong>{uploadedFile.name}</strong> perlu dilampirkan ulang di langkah berikutnya karena halaman di-refresh. Saran AI dan metadata Anda tersimpan.
+              </span>
             </div>
           )}
 
@@ -819,7 +1387,7 @@ export function UploadWorkflow() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setCurrentStep(1)}
+              onClick={handleReset}
               className="text-xs rounded-xl"
             >
               <ArrowLeft className="w-3.5 h-3.5 mr-1" />
@@ -906,6 +1474,23 @@ export function UploadWorkflow() {
                   <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-muted-foreground">
                     <FileText className="w-12 h-12 opacity-20" />
                     <p className="text-xs">Tidak ada berkas tersedia</p>
+                    {uploadedFile && !uploadedFile.scanned && (
+                      <label className="cursor-pointer">
+                        <input
+                          type="file"
+                          accept=".pdf,.jpg,.jpeg,.png"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0]
+                            if (!f) return
+                            setUploadedFile((prev) => prev ? { ...prev, rawFile: f } : prev)
+                          }}
+                        />
+                        <span className="text-xs px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors">
+                          Lampirkan Ulang
+                        </span>
+                      </label>
+                    )}
                   </div>
                 )}
               </div>
@@ -1071,6 +1656,16 @@ export function UploadWorkflow() {
                     />
                   </div>
                 </div>
+
+                {/* Warn when a non-scanned file was lost after page refresh */}
+                {uploadedFile && !uploadedFile.scanned && !uploadedFile.rawFile && (
+                  <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3 text-xs text-amber-700 dark:text-amber-400 flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>
+                      File <strong>{uploadedFile.name}</strong> perlu dilampirkan ulang karena halaman di-refresh. Metadata Anda tersimpan — klik &ldquo;Ganti Berkas&rdquo; untuk memilih file lagi.
+                    </span>
+                  </div>
+                )}
 
                 {saveError && (
                   <div className="rounded-xl bg-destructive/10 border border-destructive/20 p-3 text-xs text-destructive flex items-start gap-2">

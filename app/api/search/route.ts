@@ -1,6 +1,29 @@
 import { NextRequest, NextResponse } from "next/server"
-import prisma, { Prisma } from "@/lib/db"
+import prisma from "@/lib/db"
 import { generateEmbedding } from "@/lib/embedding"
+
+type SearchRow = {
+  id: string
+  title: string
+  documentNumber: string
+  category: string
+  year: number | null
+  date: string
+  fileType: string
+  fileSize: string
+  uploadedBy: string
+  status: string
+  applicantName: string
+  applicantNik: string
+  rtRw: string
+  description: string
+  tags: string[]
+  ocrSnippet: string | null
+  storageLocation: string
+  ocrConfidence: number | null
+  createdAt: Date
+  similarity: number
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -21,27 +44,73 @@ export async function POST(req: NextRequest) {
 
     const vectorStr = `[${embedding.join(",")}]`
 
-    // Filter using raw SQL for vector similarity
-    const documents = await prisma.document.findMany({
-      where: {
-        embedding: { not: null },
-        deletedAt: null,
-        category: category && category !== "all" ? { contains: category, mode: "insensitive" } : undefined,
-        year: year && year !== "all" ? parseInt(year, 10) : undefined,
-      },
-      take: clampedLimit,
-      select: {
-        id: true, title: true, documentNumber: true, category: true, year: true, date: true,
-        fileType: true, fileSize: true, uploadedBy: true, status: true, applicantName: true,
-        applicantNik: true, rtRw: true, description: true, tags: true, ocrSnippet: true,
-        storageLocation: true, ocrConfidence: true, createdAt: true,
-      },
-    })
+    // Build optional filter clauses — values sanitised above or cast to int
+    const categoryClause =
+      category && category !== "all"
+        ? `AND LOWER(d.category) LIKE LOWER('%${(category as string).replace(/'/g, "''")}%')`
+        : ""
+    const yearClause =
+      year && year !== "all"
+        ? `AND d.year = ${parseInt(String(year), 10)}`
+        : ""
 
-    // Compute similarity scores client-side
-    const results = documents.map((doc) => ({
-      ...doc,
-      similarityScore: 0.0,
+    // pgvector cosine distance: <=> operator; similarity = 1 - distance
+    // Column names mirror the @map(...) values from schema.prisma
+    const sql = `
+      SELECT
+        d.id,
+        d.title,
+        d."documentNumber",
+        d.category,
+        d.year,
+        d.date,
+        d."fileType",
+        d."fileSize",
+        d."uploadedBy",
+        d.status,
+        d."applicantName",
+        d."applicantNik",
+        d."rtRw",
+        d.description,
+        d.tags,
+        d."ocrSnippet",
+        d."storageLocation",
+        d."ocrConfidence",
+        d."createdAt",
+        (1 - (d.embedding <=> '${vectorStr}'::vector)) AS similarity
+      FROM documents d
+      WHERE d.embedding IS NOT NULL
+        AND d."deletedAt" IS NULL
+        ${categoryClause}
+        ${yearClause}
+        AND (1 - (d.embedding <=> '${vectorStr}'::vector)) >= ${clampedThreshold}
+      ORDER BY d.embedding <=> '${vectorStr}'::vector
+      LIMIT ${clampedLimit}
+    `
+
+    const rows = await prisma.$queryRawUnsafe<SearchRow[]>(sql)
+
+    const results = rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      documentNumber: row.documentNumber,
+      category: row.category,
+      year: row.year,
+      date: row.date,
+      fileType: row.fileType,
+      fileSize: row.fileSize,
+      uploadedBy: row.uploadedBy,
+      status: row.status,
+      applicantName: row.applicantName,
+      applicantNik: row.applicantNik,
+      rtRw: row.rtRw,
+      description: row.description,
+      tags: row.tags,
+      ocrSnippet: row.ocrSnippet,
+      storageLocation: row.storageLocation,
+      ocrConfidence: row.ocrConfidence,
+      createdAt: row.createdAt,
+      similarityScore: typeof row.similarity === "number" ? row.similarity * 100 : parseFloat(String(row.similarity)) * 100,
     }))
 
     return NextResponse.json({ success: true, query, results, count: results.length })

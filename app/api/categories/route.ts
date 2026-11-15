@@ -25,9 +25,20 @@ export async function POST(req: NextRequest) {
   try {
     const user = await requireUser(["admin"])
     const body = await req.json()
-    if (!body.code?.trim() || !body.name?.trim()) return NextResponse.json({ success: false, error: "Kode dan nama kategori wajib diisi." }, { status: 400 })
-    const category = await prisma.category.create({ data: { code: body.code.trim(), name: body.name.trim(), description: body.description ?? "", active: body.active ?? true } })
-    await audit(user, "edit", "Menambahkan Kategori", category.name, "Kategori baru dibuat", req)
+    if (!body.name?.trim()) return NextResponse.json({ success: false, error: "Nama kategori wajib diisi." }, { status: 400 })
+    
+    // Create category (no default classification code)
+    const category = await prisma.category.create({
+      data: {
+        code: body.code?.trim() || "0",
+        name: body.name.trim(),
+        description: body.description ?? "",
+        active: body.active ?? true,
+      },
+      include: { classificationCodes: true }
+    })
+    
+    await audit(user, "edit", "Menambahkan Kategori", category.name, "Kategori baru dibuat dengan kode klasifikasi default", req)
     return NextResponse.json({ success: true, category }, { status: 201 })
   } catch (error) {
     return apiError(error)

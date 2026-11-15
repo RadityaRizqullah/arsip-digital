@@ -32,7 +32,6 @@ const adminNavItems = [
     icon: FolderKanban,
     label: "Document Management",
     href: "/admin/documents",
-    badge: "1.420",
     description: "Daftar arsip, edit & kelola",
   },
   {
@@ -45,14 +44,12 @@ const adminNavItems = [
     icon: FolderTree,
     label: "Kategori & Jenis Arsip",
     href: "/admin/categories",
-    badge: "9",
     description: "Klasifikasi & retensi surat",
   },
   {
     icon: Users,
     label: "Manajemen Pegawai",
     href: "/admin/users",
-    badge: "7",
     description: "Akun, peran & hak akses",
   },
   {
@@ -65,7 +62,6 @@ const adminNavItems = [
     icon: Trash2,
     label: "Tempat Sampah",
     href: "/admin/trash",
-    badge: "4",
     badgeVariant: "destructive" as const,
     description: "Dokumen terhapus & restore",
   },
