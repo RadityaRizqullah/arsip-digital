@@ -50,7 +50,7 @@ interface SearchResult {
 const SUGGESTED_QUERIES = [
   "surat domisili tahun 2025",
   "surat keterangan usaha pak hendra rw 07",
-  "pengantar nikah kelurahan sukajadi",
+  "pengantar nikah kelurahan duren tiga",
   "letter c tanah persil somawidjaja",
   "surat keterangan tidak mampu beasiswa kip",
   "keterangan kematian taspen 2025",

@@ -579,7 +579,7 @@ export default function AdminTrashPage() {
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <DialogTitle className="text-destructive">Persetujuan Penghapusan Permanen</DialogTitle>
-              <DialogDescription className="space-y-2 pt-2 text-sm text-foreground">
+              <div className="space-y-2 pt-2 text-sm text-muted-foreground">
                 <p>
                   Anda akan menyetujui pemusnahan dokumen:
                 </p>
@@ -592,7 +592,7 @@ export default function AdminTrashPage() {
                 <p className="text-destructive font-medium">
                   Peringatan: Seluruh folder dan file fisik di <code>storage/trash/{approveTarget?.id}/</code> akan dihapus permanen dari disk. Tindakan ini tidak dapat dibatalkan.
                 </p>
-              </DialogDescription>
+              </div>
             </DialogHeader>
             <DialogFooter className="gap-2 sm:gap-0">
               <Button
@@ -621,10 +621,8 @@ export default function AdminTrashPage() {
                 <RotateCcw className="w-5 h-5" />
               </div>
               <DialogTitle>Tolak Penghapusan & Pulihkan Dokumen</DialogTitle>
-              <DialogDescription className="space-y-2 pt-2 text-sm">
-                <p>
-                  Permintaan penghapusan dokumen "{rejectTarget?.title}" akan ditolak. Dokumen akan dipulihkan ke status aktif dan dapat diakses kembali oleh pengguna.
-                </p>
+              <DialogDescription className="text-sm">
+                Permintaan penghapusan dokumen "{rejectTarget?.title}" akan ditolak. Dokumen akan dipulihkan ke status aktif dan dapat diakses kembali oleh pengguna.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-2 py-2">

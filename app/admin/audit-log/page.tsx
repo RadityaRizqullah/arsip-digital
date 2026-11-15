@@ -418,7 +418,7 @@ export default function AdminAuditLogPage() {
                   <div className="p-2.5 bg-muted/20 rounded-xl border border-border">
                     <span className="text-[10px] text-muted-foreground uppercase font-semibold">Jaringan / Perangkat</span>
                     <p className="font-mono font-bold text-foreground mt-0.5">{selectedLog.ipAddress}</p>
-                    <p className="text-muted-foreground text-[11px]">Intranet Kelurahan Sukajadi</p>
+                    <p className="text-muted-foreground text-[11px]">Intranet Kelurahan Duren Tiga</p>
                   </div>
                 </div>
 

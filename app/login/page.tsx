@@ -19,8 +19,6 @@ import {
   FileCheck2,
   ScanLine,
   ArrowRight,
-  HelpCircle,
-  CheckCircle2,
 } from "lucide-react"
 import Link from "next/link"
 
@@ -49,12 +47,6 @@ export default function LoginPage() {
     } finally { setIsLoading(false) }
   }
 
-  const fillDemoAccount = (nip: string, pass: string) => {
-    setNipOrEmail(nip)
-    setPassword(pass)
-    setError("")
-  }
-
   return (
     <div className="min-h-screen w-full flex items-center justify-center bg-background p-4 sm:p-6 lg:p-8">
       {/* Container Box with 2-Column Split on Large Screens */}
@@ -76,7 +68,7 @@ export default function LoginPage() {
                   E-Arsip Kelurahan
                 </h1>
                 <p className="text-xs text-white/80 font-medium">
-                  Kel. Sukajadi Kota Bandung
+                  Kel. Duren Tiga
                 </p>
               </div>
             </div>
@@ -230,48 +222,11 @@ export default function LoginPage() {
                 )}
               </Button>
             </form>
-
-            {/* Quick Demo Selector for Prototype */}
-            <div className="pt-4 border-t border-border/70 space-y-2">
-              <p className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1.5">
-                <HelpCircle className="w-3.5 h-3.5 text-primary" />
-                Pilih Akun Cepat untuk Uji Coba Prototype:
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => fillDemoAccount("admin", "admin123")}
-                  className="p-2.5 rounded-xl border border-border/80 hover:border-primary/50 bg-muted/40 hover:bg-secondary text-left transition-colors flex items-center justify-between group"
-                >
-                  <div>
-                    <p className="text-xs font-bold text-foreground group-hover:text-primary transition-colors">
-                      Budi Santoso (Admin)
-                    </p>
-                    <p className="text-[10px] text-muted-foreground">Administrator Sistem</p>
-                  </div>
-                  <CheckCircle2 className="w-4 h-4 text-primary opacity-0 group-hover:opacity-100 transition-opacity" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => fillDemoAccount("staff", "staff123")}
-                  className="p-2.5 rounded-xl border border-border/80 hover:border-primary/50 bg-muted/40 hover:bg-secondary text-left transition-colors flex items-center justify-between group"
-                >
-                  <div>
-                    <p className="text-xs font-bold text-foreground group-hover:text-primary transition-colors">
-                      Siti Rahmawati (Staff)
-                    </p>
-                    <p className="text-[10px] text-muted-foreground">Staf Pelayanan & Arsip</p>
-                  </div>
-                  <CheckCircle2 className="w-4 h-4 text-primary opacity-0 group-hover:opacity-100 transition-opacity" />
-                </button>
-              </div>
-            </div>
           </div>
 
           {/* Footer note */}
           <div className="pt-6 mt-6 border-t border-border/60 text-center sm:text-left text-[11px] text-muted-foreground flex flex-col sm:flex-row items-center justify-between gap-2">
-            <span>© 2025 Kelurahan Sukajadi, Kota Bandung.</span>
+            <span>© 2025 Kelurahan Duren Tiga.</span>
             <span className="text-[10px] bg-muted px-2 py-0.5 rounded">Akses Jaringan Tertutup (Intranet)</span>
           </div>
         </div>

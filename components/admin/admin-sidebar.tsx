@@ -115,7 +115,7 @@ export function AdminSidebar() {
                   Admin Panel
                 </span>
                 <span className="text-[10px] text-muted-foreground font-medium">
-                  Sukajadi
+                  Duren Tiga
                 </span>
               </div>
             </div>

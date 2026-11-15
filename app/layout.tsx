@@ -10,7 +10,7 @@ const _geist = Geist({ subsets: ["latin"] })
 const _geistMono = Geist_Mono({ subsets: ["latin"] })
 
 export const metadata: Metadata = {
-  title: "E-Arsip Kelurahan Sukajadi - Sistem Manajemen Arsip Digital",
+  title: "E-Arsip Kelurahan Duren Tiga - Sistem Manajemen Arsip Digital",
   description: "Platform digitalisasi, pencarian AI cerdas, dan pengelolaan arsip persuratan kelurahan",
   generator: "v0.app",
   icons: {

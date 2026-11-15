@@ -527,7 +527,7 @@ export default function AdminUsersPage() {
                   <Label className="text-xs font-semibold">Email Dinas / Akun</Label>
                   <Input
                     type="email"
-                    placeholder="nama@sukajadi.kelurahan.id"
+                    placeholder="nama@durentiga.kelurahan.id"
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                     className="text-xs h-9 rounded-xl"

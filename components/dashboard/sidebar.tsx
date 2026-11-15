@@ -65,7 +65,7 @@ export function Sidebar() {
               E-Arsip Kelurahan
             </h1>
             <span className="text-[11px] font-medium text-muted-foreground">
-              Kel. Sukajadi Digital
+              Kel. Duren Tiga Digital
             </span>
           </div>
         </Link>
