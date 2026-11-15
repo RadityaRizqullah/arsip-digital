@@ -1,13 +1,11 @@
 /**
  * POST /api/scan/process
  *
- * Instructs the OCR microservice to:
- *   1. Retrieve the captured image from the scan session.
- *   2. Run document edge detection → perspective-warp crop → enhancement.
- *   3. OCR the processed image with PaddleOCR.
- *   4. Save the processed image to /uploads (same as regular file upload).
- *   5. Return the same OCR payload that /api/ocr returns so the upload workflow
- *      can hand it straight to the AI-suggest and document-save steps.
+ * Processes a camera-scanned document by:
+ *   1. Retrieving the captured image from the scan session (Python OCR service)
+ *   2. Running document edge detection → crop → enhancement → OCR
+ *   3. Creating a DocumentUploadJob and saving to temp storage
+ *   4. Returning the jobId so the frontend can use the standard upload workflow
  *
  * Request body (JSON):
  *   { sessionId: string, enhance?: boolean }
@@ -15,13 +13,10 @@
  * Response:
  *   {
  *     success: true,
- *     text: string,
- *     ocr_engine: string,
- *     avg_confidence?: number,
- *     filename: string,      // e.g. "scan_<ts>.png"
- *     fileUrl: string,       // /api/files/<filename>
- *     fileSize: number,
- *     processedImageB64: string,   // base64 PNG of the cropped document
+ *     jobId: string,
+ *     extractedText: string,
+ *     ocrEngine: string,
+ *     avgConfidence?: number
  *   }
  */
 
@@ -29,6 +24,8 @@ import { NextRequest, NextResponse } from "next/server"
 import path from "path"
 import fs from "fs"
 import { requireUser, apiError } from "@/lib/auth"
+import { ensureStorageDirs, absTempPath, relTempPath } from "@/lib/storage"
+import prisma from "@/lib/db"
 
 const OCR_SERVICE_URL = process.env.OCR_SERVICE_URL ?? "http://127.0.0.1:8765"
 
@@ -101,39 +98,72 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  // Save the processed (cropped + enhanced) PNG to /uploads
+  // Create a job and save the processed image to temp storage (same as regular uploads)
   const processedB64 = ocrData.processed_image_b64 as string | undefined
-  let savedFilename = `scan_${Date.now()}.png`
-  let fileUrl = ""
-  let fileSize = 0
-
-  if (processedB64) {
-    try {
-      const imageBuffer = Buffer.from(processedB64, "base64")
-      const uploadsDir = path.join(process.cwd(), "uploads")
-      if (!fs.existsSync(uploadsDir)) {
-        fs.mkdirSync(uploadsDir, { recursive: true })
-      }
-      const filePath = path.join(uploadsDir, savedFilename)
-      fs.writeFileSync(filePath, imageBuffer)
-      fileSize = imageBuffer.length
-      fileUrl = `/api/files/${savedFilename}`
-    } catch (fsErr) {
-      // Non-fatal: OCR result is still usable
-      console.error("Failed to save scanned image:", fsErr)
-    }
+  if (!processedB64) {
+    return NextResponse.json(
+      { success: false, error: "OCR service did not return processed image" },
+      { status: 500 }
+    )
   }
 
-  return NextResponse.json({
-    success: true,
-    text: ocrData.text ?? "",
-    ocr_engine: ocrData.ocr_engine ?? "paddleocr",
-    avg_confidence: ocrData.avg_confidence,
-    filename: savedFilename,
-    fileUrl,
-    fileType: "PNG",
-    fileSizeKb: Math.round(fileSize / 1024),
-    storagePath: savedFilename,
-    processedImageB64: processedB64 ?? "",
-  })
+  const imageBuffer = Buffer.from(processedB64, "base64")
+  const jobId = crypto.randomUUID()
+  const ext = ".png"
+  const fileSize = imageBuffer.length
+  const fileSizeKb = Math.round(fileSize / 1024)
+  const fileSizeStr = fileSizeKb >= 1024 ? `${(fileSizeKb / 1024).toFixed(1)} MB` : `${fileSizeKb} KB`
+
+  try {
+    ensureStorageDirs()
+
+    // Save to temp storage: storage/temp/<jobId>/original.png
+    const absPath = absTempPath(jobId, ext)
+    const relPath = relTempPath(jobId, ext)
+
+    fs.mkdirSync(path.dirname(absPath), { recursive: true })
+    fs.writeFileSync(absPath, imageBuffer)
+
+    // Get current user for job record
+    let user
+    try {
+      user = await requireUser()
+    } catch {
+      user = null
+    }
+
+    // Create DocumentUploadJob with OCR already complete
+    const extractedText = (ocrData.text as string) ?? ""
+    const ocrEngine = (ocrData.ocr_engine as string) ?? "paddleocr"
+
+    const job = await prisma.documentUploadJob.create({
+      data: {
+        id: jobId,
+        userId: user?.id ?? null,
+        status: "awaiting_review",
+        currentStep: 3,  // Skip to step 3 (AI suggest) or 4 (review)
+        progress: 100,
+        filePath: relPath,
+        originalName: `scan_${Date.now()}.png`,
+        fileType: "PNG",
+        fileSize: fileSizeStr,
+        extractedText,
+        ocrEngine,
+      },
+    })
+
+    return NextResponse.json({
+      success: true,
+      jobId: job.id,
+      extractedText,
+      ocrEngine,
+      avgConfidence: ocrData.avg_confidence,
+    })
+  } catch (err) {
+    console.error("[scan/process] Failed to create job or save file:", err)
+    return NextResponse.json(
+      { success: false, error: "Failed to save scanned document" },
+      { status: 500 }
+    )
+  }
 }

@@ -639,7 +639,7 @@ key (unique), value (JSON)
                               ↓
     [OpenRouter Embeddings] → Generate Vector (2048-dim)
                               ↓
-          Move File: uploads/temp/ → storage/documents/<year>/
+          Move File: storage/temp/ → storage/documents/<year>/
                               ↓
              Create Document Record in PostgreSQL
                               ↓

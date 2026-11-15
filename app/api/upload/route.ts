@@ -12,9 +12,23 @@ export async function POST(req: NextRequest) {
     const file = formData.get("file") as File | null
     if (!file) return NextResponse.json({ success: false, error: "No file provided" }, { status: 400 })
 
-    const allowedTypes = ["application/pdf", "image/jpeg", "image/png", "image/jpg"]
-    if (!allowedTypes.includes(file.type)) {
-      return NextResponse.json({ success: false, error: "Tipe file tidak didukung. Gunakan PDF, JPG, atau PNG." }, { status: 400 })
+    const allowedTypes = [
+      "application/pdf",
+      "image/jpeg",
+      "image/png",
+      "image/jpg",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "application/msword",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "application/vnd.ms-excel",
+      "image/webp",
+      "image/tiff",
+      "image/bmp",
+    ]
+    const ext = path.extname(file.name).toLowerCase()
+    const allowedExts = [".pdf", ".jpg", ".jpeg", ".png", ".docx", ".doc", ".xlsx", ".xls", ".webp", ".tiff", ".tif", ".bmp"]
+    if (!allowedTypes.includes(file.type) && !allowedExts.includes(ext)) {
+      return NextResponse.json({ success: false, error: "Tipe file tidak didukung. Gunakan PDF, DOCX, XLSX, JPG, PNG, atau format lainnya." }, { status: 400 })
     }
 
     const maxSize = 20 * 1024 * 1024
@@ -31,8 +45,18 @@ export async function POST(req: NextRequest) {
     const arrayBuffer = await file.arrayBuffer()
     fs.writeFileSync(filePath, Buffer.from(arrayBuffer))
 
-    const ext = path.extname(file.name).toLowerCase()
-    const fileType = ext === ".jpg" || ext === ".jpeg" ? "JPG" : ext === ".png" ? "PNG" : "PDF"
+    const fileType = 
+      ext === ".jpg" || ext === ".jpeg" ? "JPG" :
+      ext === ".png" ? "PNG" :
+      ext === ".pdf" ? "PDF" :
+      ext === ".docx" ? "DOCX" :
+      ext === ".doc" ? "DOC" :
+      ext === ".xlsx" ? "XLSX" :
+      ext === ".xls" ? "XLS" :
+      ext === ".webp" ? "WEBP" :
+      ext === ".tiff" || ext === ".tif" ? "TIFF" :
+      ext === ".bmp" ? "BMP" :
+      "PDF"
     const fileSizeKb = Math.round(file.size / 1024)
     const fileSize = fileSizeKb >= 1024 ? `${(fileSizeKb / 1024).toFixed(1)} MB` : `${fileSizeKb} KB`
 

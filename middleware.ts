@@ -2,6 +2,20 @@ import { NextRequest, NextResponse } from "next/server"
 
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl
+
+  // HTTPS Enforcement (opt-in via ENFORCE_HTTPS_IN_APP environment variable)
+  // Enable this when self-hosting without a reverse proxy that handles HTTPS termination.
+  // Most production deployments (Vercel, AWS ALB, nginx) handle HTTPS upstream and don't need this.
+  if (process.env.ENFORCE_HTTPS_IN_APP === "true") {
+    const proto = req.headers.get("x-forwarded-proto")
+    if (proto && proto !== "https") {
+      return NextResponse.json(
+        { success: false, error: "HTTPS required." },
+        { status: 400 }
+      )
+    }
+  }
+
   const hasSession = !!req.cookies.get("earsip_session")
 
   // All API routes: return 401 JSON when unauthenticated (never redirect to HTML)

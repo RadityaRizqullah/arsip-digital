@@ -72,11 +72,6 @@ type SerializedFile = {
   name: string
   size: string
   type: string
-  scanned?: boolean
-  scanFileUrl?: string
-  scanStoragePath?: string
-  scanFileType?: string
-  scanFileSizeKb?: number
   hadRawFile?: boolean  // true when original had rawFile (non-scanned upload)
   tempPath?: string     // temporary storage path for file persistence
   previewUrl?: string   // server URL to use for preview when rawFile is absent
@@ -135,11 +130,6 @@ export function UploadWorkflow() {
     size: string
     type: string
     rawFile?: File
-    scanned?: boolean
-    scanFileUrl?: string
-    scanStoragePath?: string
-    scanFileType?: string
-    scanFileSizeKb?: number
     tempPath?: string
     previewUrl?: string
   } | null>(null)
@@ -189,11 +179,6 @@ export function UploadWorkflow() {
         name: sf.name,
         size: sf.size,
         type: sf.type,
-        ...(sf.scanned         ? { scanned: sf.scanned }                       : {}),
-        ...(sf.scanFileUrl     ? { scanFileUrl: sf.scanFileUrl }               : {}),
-        ...(sf.scanStoragePath ? { scanStoragePath: sf.scanStoragePath }       : {}),
-        ...(sf.scanFileType    ? { scanFileType: sf.scanFileType }             : {}),
-        ...(sf.scanFileSizeKb != null ? { scanFileSizeKb: sf.scanFileSizeKb } : {}),
         ...(sf.tempPath        ? { tempPath: sf.tempPath }                     : {}),
         ...(sf.previewUrl      ? { previewUrl: sf.previewUrl }                 : {}),
       }
@@ -212,10 +197,9 @@ export function UploadWorkflow() {
       }
 
       // Case B: Mid-OCR — re-run OCR once file is available
-      if (saved.currentStep === 2 && sf.hadRawFile && (sf.tempPath || sf.scanned)) {
+      if (saved.currentStep === 2 && sf.hadRawFile && sf.tempPath) {
         setCurrentStep(2)
         setOcrProgress(10)
-        if (sf.scanned) { setCurrentStep(3); return }
         if (sf.tempPath) {
           fetch(tempFetchUrl(sf.tempPath))
             .then(res => { if (!res.ok) throw new Error("not found"); return res.blob() })
@@ -246,7 +230,7 @@ export function UploadWorkflow() {
 
       // Case D: Normal restore
       setCurrentStep(targetStep)
-      if (sf.hadRawFile && !sf.scanned) {
+      if (sf.hadRawFile) {
         const restoreRaw = (fallback: () => void) => {
           if (sf.tempPath) {
             fetch(tempFetchUrl(sf.tempPath))
@@ -475,38 +459,53 @@ export function UploadWorkflow() {
   const handleScanComplete = useCallback((result: ScanResult) => {
     setScanDialogOpen(false)
 
-    setUploadedFile({
-      name: result.filename,
-      size: `${result.fileSizeKb} KB`,
-      type: result.fileType ?? "PNG",
-      scanned: true,
-      scanFileUrl: result.fileUrl,
-      scanStoragePath: result.storagePath,
-      scanFileType: result.fileType,
-      scanFileSizeKb: result.fileSizeKb,
-    })
+    // Camera scan created a job - store the jobId and start polling
+    const jobId = result.jobId
+    try {
+      localStorage.setItem(JOB_ID_KEY, jobId)
+    } catch {}
+    setActiveJobId(jobId)
 
-    setOcrText(result.text ?? "")
-    setOcrEngine(result.ocr_engine ?? "paddleocr")
+    // Set OCR results from scan
+    setOcrText(result.extractedText)
+    setOcrEngine(result.ocrEngine)
     setOcrError(null)
     setOcrProgress(100)
     setMetadata({ ...EMPTY_METADATA })
-    setAiLoading(false)
-    setAiError(null)
     setSavedDocId(null)
     setSaveError(null)
 
-    // Jump to step 3 (AI suggest) or step 4 directly if AI suggest is disabled
-    if (aiSuggestEnabled) {
-      setCurrentStep(3)
-      // Schedule AI suggestion trigger after state settles
-      if (result.text?.trim()) {
-        pendingScanAiRef.current = result.text
-      }
-    } else {
-      setCurrentStep(4)
-    }
-  }, [aiSuggestEnabled])
+    // Fetch the job to get file info
+    fetch(`/api/upload-jobs/${jobId}`)
+      .then(r => r.json())
+      .then(d => {
+        if (!d.success || !d.job) return
+
+        const job = d.job
+        const fileStorageUrl = job.filePath
+          ? `/api/storage/${job.filePath.split("/").map(encodeURIComponent).join("/")}`
+          : null
+
+        setUploadedFile({
+          name: job.originalName || "scan.png",
+          size: job.fileSize || "",
+          type: job.fileType || "PNG",
+          tempPath: job.filePath,
+          ...(fileStorageUrl ? { previewUrl: fileStorageUrl } : {}),
+        })
+
+        // Jump to step 3 (AI suggest) or step 4 if AI disabled
+        if (aiSuggestEnabledRef.current && result.extractedText?.trim()) {
+          setCurrentStep(3)
+          pendingScanAiRef.current = result.extractedText
+        } else {
+          setCurrentStep(4)
+        }
+      })
+      .catch(() => {
+        setOcrError("Failed to load scan job")
+      })
+  }, [])
 
   // Fire AI suggestion once step 3 is active (scan completion OR resume after refresh)
   useEffect(() => {
@@ -587,11 +586,6 @@ export function UploadWorkflow() {
             name: uploadedFile.name,
             size: uploadedFile.size,
             type: uploadedFile.type,
-            scanned: uploadedFile.scanned,
-            scanFileUrl: uploadedFile.scanFileUrl,
-            scanStoragePath: uploadedFile.scanStoragePath,
-            scanFileType: uploadedFile.scanFileType,
-            scanFileSizeKb: uploadedFile.scanFileSizeKb,
             tempPath: uploadedFile.tempPath,
             previewUrl: uploadedFile.previewUrl,
             hadRawFile: !!uploadedFile.rawFile,
@@ -640,9 +634,9 @@ export function UploadWorkflow() {
 
   const handleFileSelect = (file: File) => {
     const ext = file.name.split(".").pop()?.toUpperCase() ?? ""
-    const knownTypes = ["PDF", "JPG", "JPEG", "PNG"]
+    const knownTypes = ["PDF", "JPG", "JPEG", "PNG", "DOCX", "DOC", "XLSX", "XLS", "WEBP", "TIFF", "TIF", "BMP"]
     if (!knownTypes.includes(ext) || file.size > 30 * 1024 * 1024) {
-      setSaveError("Gunakan file PDF, JPG, atau PNG dengan ukuran maksimal 30MB.")
+      setSaveError("Gunakan file PDF, DOCX, XLSX, JPG, PNG, atau format gambar lainnya dengan ukuran maksimal 30MB.")
       return
     }
 
@@ -874,7 +868,8 @@ export function UploadWorkflow() {
       // ── Fast path: job-based upload → call the confirm endpoint ──────────
       // The confirm endpoint atomically moves the temp file to permanent storage
       // and creates the Document record in a single transaction.
-      if (activeJobId && !uploadedFile.scanned) {
+      // This handles both regular uploads AND camera scans (which now create jobs).
+      if (activeJobId) {
         const confirmRes = await fetch(`/api/upload-jobs/${activeJobId}/confirm`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -907,18 +902,13 @@ export function UploadWorkflow() {
         return
       }
 
-      // ── Legacy path: scanned docs or direct-upload without a job ─────────
+      // ── Legacy path: direct-upload without a job (rare fallback) ─────────
       let fileType: string
       let fileSize: string
       let fileUrl: string
       let storagePath: string
 
-      if (uploadedFile.scanned) {
-        fileType = uploadedFile.scanFileType ?? "PNG"
-        fileSize = `${uploadedFile.scanFileSizeKb ?? 0} KB`
-        fileUrl = uploadedFile.scanFileUrl ?? ""
-        storagePath = uploadedFile.scanStoragePath ?? uploadedFile.name
-      } else if (uploadedFile.tempPath) {
+      if (uploadedFile.tempPath) {
         // File was temporarily uploaded and persisted across page reload
         // Move it to permanent storage
         const moveRes = await fetch("/api/upload/temp", {
@@ -960,7 +950,7 @@ export function UploadWorkflow() {
       const _ft = (fileType ?? "").toUpperCase()
       if (["JPG", "JPEG", "PNG"].includes(_ft)) {
         thumbnailUrl = fileUrl
-      } else if (_ft === "PDF" && !uploadedFile.scanned) {
+      } else if (_ft === "PDF") {
         // storagePath is the filename inside uploads/ for regular uploads
         try {
           const thumbRes = await fetch("/api/thumbnail", {
@@ -1134,7 +1124,7 @@ export function UploadWorkflow() {
             <div>
               <h3 className="text-base font-bold text-foreground">Upload Berkas Dokumen</h3>
               <p className="text-xs text-muted-foreground">
-                Upload PDF, JPG, atau PNG untuk diproses OCR dan diarsipkan.
+                Upload PDF, DOCX, XLSX, JPG, PNG, atau format lainnya untuk diproses OCR dan diarsipkan.
               </p>
             </div>
           </div>
@@ -1156,7 +1146,7 @@ export function UploadWorkflow() {
               ref={fileInputRef}
               type="file"
               className="hidden"
-              accept=".pdf,.jpg,.jpeg,.png"
+              accept=".pdf,.jpg,.jpeg,.png,.docx,.doc,.xlsx,.xls,.webp,.tiff,.tif,.bmp"
               onChange={(e) => {
                 const file = e.target.files?.[0]
                 if (file) handleFileSelect(file)
@@ -1164,16 +1154,16 @@ export function UploadWorkflow() {
             />
             {uploadedFile ? (
               <div className="space-y-2">
-                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center mx-auto ${uploadedFile.scanned ? "bg-primary/10 text-primary" : "bg-emerald-500/10 text-emerald-600"}`}>
-                  {uploadedFile.scanned ? <Camera className="w-6 h-6" /> : <FileText className="w-6 h-6" />}
+                <div className="w-12 h-12 rounded-2xl flex items-center justify-center mx-auto bg-emerald-500/10 text-emerald-600">
+                  <FileText className="w-6 h-6" />
                 </div>
                 <p className="text-sm font-semibold text-foreground">{uploadedFile.name}</p>
                 <p className="text-xs text-muted-foreground">
                   {uploadedFile.size} · {uploadedFile.type}
                 </p>
-                <Badge className={`${uploadedFile.scanned ? "bg-primary/10 text-primary border-primary/20" : "bg-emerald-500/10 text-emerald-600 border-emerald-500/20"} text-[10px]`}>
+                <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 text-[10px]">
                   <Check className="w-3 h-3 mr-1" />
-                  {uploadedFile.scanned ? "Hasil Scan Kamera" : "Siap diproses"}
+                  Siap diproses
                 </Badge>
               </div>
             ) : (
@@ -1205,11 +1195,11 @@ export function UploadWorkflow() {
                 Ganti Berkas
               </Button>
               <Button
-                onClick={uploadedFile?.scanned ? () => setCurrentStep(3) : () => runOcrAndProceed()}
+                onClick={() => runOcrAndProceed()}
                 className="rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-bold gap-1.5"
               >
                 <ScanLine className="w-3.5 h-3.5" />
-                {uploadedFile?.scanned ? "Lanjut ke AI →" : "Mulai Scanning OCR"}
+                Mulai Scanning OCR
                 <ArrowRight className="w-3.5 h-3.5" />
               </Button>
             </div>
@@ -1441,8 +1431,8 @@ export function UploadWorkflow() {
             </div>
           )}
 
-          {/* Warn on step 3 when a non-scanned file was lost after page refresh AND not accessible via tempPath */}
-          {uploadedFile && !uploadedFile.scanned && !uploadedFile.rawFile && !uploadedFile.tempPath && (
+          {/* Warn on step 3 when a file was lost after page refresh AND not accessible via tempPath */}
+          {uploadedFile && !uploadedFile.rawFile && !uploadedFile.tempPath && (
             <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3 text-xs text-amber-700 dark:text-amber-400 flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
@@ -1529,7 +1519,7 @@ export function UploadWorkflow() {
                       className="absolute inset-0 w-full h-full border-0"
                       title="Pratinjau PDF"
                     />
-                  ) : (
+                  ) : ["JPG", "JPEG", "PNG", "WEBP", "BMP", "TIFF", "TIF", "GIF"].includes(uploadedFile?.type ?? "") ? (
                     <div className="absolute inset-0 flex items-center justify-center p-4 overflow-auto bg-muted/30">
                       <img
                         src={previewObjectUrl}
@@ -1537,16 +1527,39 @@ export function UploadWorkflow() {
                         className="max-w-full max-h-full object-contain rounded-xl shadow-md"
                       />
                     </div>
+                  ) : (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-muted-foreground bg-muted/20 p-6">
+                      <FileText className="w-16 h-16 opacity-30" />
+                      <div className="text-center space-y-2">
+                        <p className="text-sm font-semibold">{uploadedFile?.name}</p>
+                        <p className="text-xs">
+                          File {uploadedFile?.type} berhasil diunggah
+                        </p>
+                        {uploadedFile?.size && (
+                          <p className="text-xs text-muted-foreground">Ukuran: {uploadedFile.size}</p>
+                        )}
+                        <div className="pt-2">
+                          <a
+                            href={previewObjectUrl}
+                            download={uploadedFile?.name}
+                            className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            Unduh untuk Pratinjau
+                          </a>
+                        </div>
+                      </div>
+                    </div>
                   )
                 ) : (
                   <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-muted-foreground">
                     <FileText className="w-12 h-12 opacity-20" />
                     <p className="text-xs">Tidak ada berkas tersedia</p>
-                    {uploadedFile && !uploadedFile.scanned && (
+                    {uploadedFile && (
                       <label className="cursor-pointer">
                         <input
                           type="file"
-                          accept=".pdf,.jpg,.jpeg,.png"
+                          accept=".pdf,.jpg,.jpeg,.png,.docx,.doc,.xlsx,.xls,.webp,.tiff,.tif,.bmp"
                           className="hidden"
                           onChange={(e) => {
                             const f = e.target.files?.[0]
@@ -1726,7 +1739,7 @@ export function UploadWorkflow() {
                 </div>
 
                 {/* Warn when a non-scanned file was lost after page refresh AND not accessible via tempPath */}
-                {uploadedFile && !uploadedFile.scanned && !uploadedFile.rawFile && !uploadedFile.tempPath && (
+                {uploadedFile && !uploadedFile.rawFile && !uploadedFile.tempPath && (
                   <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3 text-xs text-amber-700 dark:text-amber-400 flex items-start gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>

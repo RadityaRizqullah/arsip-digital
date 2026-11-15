@@ -27,7 +27,6 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [nipOrEmail, setNipOrEmail] = useState("admin")
   const [password, setPassword] = useState("")
-  const [rememberMe, setRememberMe] = useState(true)
   const [isLoading, setIsLoading] = useState(false)
 
   const [error, setError] = useState("")
@@ -37,7 +36,7 @@ export default function LoginPage() {
     setIsLoading(true)
     setError("")
     try {
-      const response = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ identifier: nipOrEmail, password, rememberMe }) })
+      const response = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ identifier: nipOrEmail, password }) })
       const data = await response.json()
       if (!response.ok || !data.success) throw new Error(data.error ?? "Login gagal.")
       router.push(data.user.role === "admin" ? "/admin" : "/")
@@ -189,19 +188,6 @@ export default function LoginPage() {
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
-              </div>
-
-              {/* Remember Me */}
-              <div className="flex items-center space-x-2 pt-1">
-                <Checkbox
-                  id="remember"
-                  checked={rememberMe}
-                  onCheckedChange={(checked) => setRememberMe(checked as boolean)}
-                  className="rounded-md data-[state=checked]:bg-primary data-[state=checked]:border-primary"
-                />
-                <Label htmlFor="remember" className="text-xs text-muted-foreground cursor-pointer font-normal">
-                  Ingat sesi login saya di komputer kantor ini
-                </Label>
               </div>
 
               {error && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</p>}

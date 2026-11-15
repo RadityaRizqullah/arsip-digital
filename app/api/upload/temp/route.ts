@@ -55,6 +55,14 @@ export async function GET(req: NextRequest) {
       ".jpg": "image/jpeg",
       ".jpeg": "image/jpeg",
       ".png": "image/png",
+      ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      ".doc": "application/msword",
+      ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      ".xls": "application/vnd.ms-excel",
+      ".webp": "image/webp",
+      ".tiff": "image/tiff",
+      ".tif": "image/tiff",
+      ".bmp": "image/bmp",
     }
 
     return new NextResponse(fileBuffer, {
@@ -76,8 +84,20 @@ export async function POST(req: NextRequest) {
     const file = formData.get("file") as File | null
     if (!file) return NextResponse.json({ success: false, error: "No file provided" }, { status: 400 })
 
-    const allowedTypes = ["application/pdf", "image/jpeg", "image/png", "image/jpg"]
-    const allowedExts = [".pdf", ".jpg", ".jpeg", ".png"]
+    const allowedTypes = [
+      "application/pdf",
+      "image/jpeg",
+      "image/png",
+      "image/jpg",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "application/msword",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "application/vnd.ms-excel",
+      "image/webp",
+      "image/tiff",
+      "image/bmp",
+    ]
+    const allowedExts = [".pdf", ".jpg", ".jpeg", ".png", ".docx", ".doc", ".xlsx", ".xls", ".webp", ".tiff", ".tif", ".bmp"]
     const ext = path.extname(file.name).toLowerCase()
 
     if (!allowedTypes.includes(file.type) && !allowedExts.includes(ext)) {

@@ -61,15 +61,10 @@ function QRCodeImage({ url, size = 220 }: QRCodeProps) {
 // ---------------------------------------------------------------------------
 
 export interface ScanResult {
-  text: string
-  ocr_engine: string
-  avg_confidence?: number
-  filename: string
-  fileUrl: string
-  fileType: string
-  fileSizeKb: number
-  storagePath: string
-  processedImageB64?: string
+  jobId: string
+  extractedText: string
+  ocrEngine: string
+  avgConfidence?: number
 }
 
 interface ScanDialogProps {
@@ -205,15 +200,10 @@ export function ScanDialog({ open, onOpenChange, onComplete }: ScanDialogProps) 
 
       // Propagate result to parent workflow
       onComplete({
-        text: data.text,
-        ocr_engine: data.ocr_engine,
-        avg_confidence: data.avg_confidence,
-        filename: data.filename,
-        fileUrl: data.fileUrl,
-        fileType: data.fileType ?? "PNG",
-        fileSizeKb: data.fileSizeKb ?? 0,
-        storagePath: data.storagePath,
-        processedImageB64: data.processedImageB64,
+        jobId: data.jobId,
+        extractedText: data.extractedText,
+        ocrEngine: data.ocrEngine,
+        avgConfidence: data.avgConfidence,
       })
     } catch (err) {
       if (!mountedRef.current) return

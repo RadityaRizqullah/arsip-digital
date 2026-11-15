@@ -111,9 +111,31 @@ export async function POST(
     }
 
     // ── 5. Create the Document and update the job atomically ──────────────
-    const fileType = job.fileType ?? (ext === ".jpg" || ext === ".jpeg" ? "JPG" : ext === ".png" ? "PNG" : "PDF")
+    const fileType = job.fileType ?? (
+      ext === ".jpg" || ext === ".jpeg" ? "JPG" :
+      ext === ".png" ? "PNG" :
+      ext === ".pdf" ? "PDF" :
+      ext === ".docx" ? "DOCX" :
+      ext === ".doc" ? "DOC" :
+      ext === ".xlsx" ? "XLSX" :
+      ext === ".xls" ? "XLS" :
+      ext === ".webp" ? "WEBP" :
+      ext === ".tiff" || ext === ".tif" ? "TIFF" :
+      ext === ".bmp" ? "BMP" :
+      "PDF"
+    )
     const fileSize = job.fileSize ?? "0 KB"
     const fileUrl = `/api/storage/${dstRelPath.split("/").map(encodeURIComponent).join("/")}`
+
+    // ── 5.5. Generate thumbnail for images (non-office docs) ──────────────
+    // For image files, use the file itself as thumbnail
+    // For PDFs, generate thumbnail in background (handled below)
+    // For office docs (DOCX, XLSX), no inline thumbnail
+    const isImageType = [".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff", ".tif"].includes(ext)
+    let initialThumbnailUrl: string | null = null
+    if (isImageType) {
+      initialThumbnailUrl = fileUrl
+    }
 
     // Generate embedding (non-critical)
     const textToEmbed = buildDocumentText({
@@ -161,6 +183,7 @@ export async function POST(
             ocrSnippet: ocrSnippet ? String(ocrSnippet) : null,
             ocrFullText: ocrFullText ? String(ocrFullText) : null,
             ocrConfidence: ocrConfidence ? Number(ocrConfidence) : 0,
+            thumbnailUrl: initialThumbnailUrl,
             status: "active",
           },
           select: { id: true, createdAt: true },
@@ -199,18 +222,10 @@ export async function POST(
       return NextResponse.json({ success: false, error: "Gagal menyimpan dokumen ke database." }, { status: 500 })
     }
 
-    // ── 6. Generate thumbnail (non-critical, async) ───────────────────────
+    // ── 6. Generate thumbnail for PDFs (non-critical, async) ──────────────
     // Fire-and-forget: update thumbnailUrl on the document after generation
-    let thumbnailUrl: string | null = null
-    const isImageType = ["jpg", "jpeg", "png"].includes(fileType.toLowerCase())
-    if (isImageType) {
-      thumbnailUrl = fileUrl
-      // Update thumbnail on the document
-      await prisma.document.update({
-        where: { id: docId },
-        data: { thumbnailUrl },
-      }).catch(() => {})
-    } else if (fileType.toUpperCase() === "PDF") {
+    // Images already have thumbnail set above; office docs don't get thumbnails
+    if (fileType.toUpperCase() === "PDF") {
       // Fire thumbnail generation in background — don't block the response
       const OCR_SERVICE_URL = process.env.OCR_SERVICE_URL ?? "http://127.0.0.1:8765"
       setImmediate(async () => {
