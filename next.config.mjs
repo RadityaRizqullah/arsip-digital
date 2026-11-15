@@ -6,6 +6,30 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  async rewrites() {
+    return [
+      {
+        source: "/documents/:id/delete-request",
+        destination: "/api/documents/:id/delete-request",
+      },
+      {
+        source: "/admin/deletion-requests",
+        destination: "/api/admin/deletion-requests",
+      },
+      {
+        source: "/admin/deletion-requests/:id/approve",
+        destination: "/api/admin/deletion-requests/:id/approve",
+      },
+      {
+        source: "/admin/deletion-requests/:id/reject",
+        destination: "/api/admin/deletion-requests/:id/reject",
+      },
+      {
+        source: "/admin/deletion-requests/:id/restore",
+        destination: "/api/admin/deletion-requests/:id/restore",
+      },
+    ]
+  },
 }
 
 export default nextConfig

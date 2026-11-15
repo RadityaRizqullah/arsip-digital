@@ -27,7 +27,7 @@ export async function requireUser(roles?: Role[]) {
   return user
 }
 
-export async function audit(user: CurrentUser, actionType: string, actionName: string, targetResource: string, details: string, req?: Request) {
+export async function audit(user: CurrentUser, actionType: string, actionName: string, targetResource: string, details: string, req?: Request, status: string = "SUCCESS") {
   try {
     await prisma.auditLog.create({
       data: {
@@ -39,7 +39,7 @@ export async function audit(user: CurrentUser, actionType: string, actionName: s
         actionName,
         targetResource,
         details,
-        status: "SUCCESS",
+        status,
       },
     })
   } catch (e) {

@@ -1,15 +1,58 @@
 import { NextRequest, NextResponse } from "next/server"
 import prisma from "@/lib/db"
-import fs from "fs"
-import path from "path"
 import { apiError, audit, requireUser } from "@/lib/auth"
+import { deleteDocumentStorage } from "@/lib/storage"
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    await requireUser()
+    const user = await requireUser()
     const { id } = await params
-    const document = await prisma.document.findUnique({ where: { id }, select: { id: true, title: true, documentNumber: true, category: true, year: true, date: true, fileType: true, fileSize: true, fileUrl: true, storagePath: true, uploadedBy: true, status: true, applicantName: true, applicantNik: true, rtRw: true, verifiedBy: true, version: true, description: true, ocrConfidence: true, tags: true, ocrSnippet: true, ocrFullText: true, storageLocation: true, thumbnailUrl: true, createdAt: true, updatedAt: true } })
-    if (!document) return NextResponse.json({ success: false, error: "Dokumen tidak ditemukan." }, { status: 404 })
+    const document = await prisma.document.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        title: true,
+        documentNumber: true,
+        category: true,
+        classificationCode: true,
+        year: true,
+        date: true,
+        fileType: true,
+        fileSize: true,
+        fileUrl: true,
+        storagePath: true,
+        uploadedBy: true,
+        status: true,
+        deletionStatus: true,
+        deletedAt: true,
+        applicantName: true,
+        applicantNik: true,
+        rtRw: true,
+        verifiedBy: true,
+        version: true,
+        description: true,
+        ocrConfidence: true,
+        tags: true,
+        ocrSnippet: true,
+        ocrFullText: true,
+        storageLocation: true,
+        thumbnailUrl: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    })
+
+    if (!document) {
+      return NextResponse.json({ success: false, error: "Dokumen tidak ditemukan." }, { status: 404 })
+    }
+
+    // Hide pending_deletion or deleted documents from non-admin users
+    if (document.deletionStatus !== "active" || document.deletedAt !== null) {
+      if (user.role !== "admin") {
+        return NextResponse.json({ success: false, error: "Dokumen tidak ditemukan." }, { status: 404 })
+      }
+    }
+
     return NextResponse.json({ success: true, document })
   } catch (err) {
     return apiError(err)
@@ -68,15 +111,57 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   try {
     const user = await requireUser()
     const { id } = await params
-    const doc = await prisma.document.findUnique({ where: { id }, select: { id: true, storagePath: true, title: true } })
-    if (!doc) return NextResponse.json({ success: false, error: "Dokumen tidak ditemukan." }, { status: 404 })
-    if (doc.storagePath) {
-      const filePath = path.join(process.cwd(), "uploads", doc.storagePath)
-      if (fs.existsSync(filePath)) fs.unlinkSync(filePath)
+    const doc = await prisma.document.findUnique({
+      where: { id },
+      select: { id: true, storagePath: true, title: true, uploadedBy: true, deletionStatus: true },
+    })
+
+    if (!doc) {
+      return NextResponse.json({ success: false, error: "Dokumen tidak ditemukan." }, { status: 404 })
     }
+
+    // Authorization: Admin can delete any document; staff can only delete their own document
+    const isOwner = doc.uploadedBy === user.name || doc.uploadedBy === user.id
+    if (user.role !== "admin" && !isOwner) {
+      return NextResponse.json(
+        { success: false, error: "Anda tidak memiliki izin untuk menghapus dokumen ini. Hanya pemilik atau admin yang berhak." },
+        { status: 403 }
+      )
+    }
+
+    // 1. Physically delete the entire document directory: storage/documents/{id}/
+    const storageResult = deleteDocumentStorage(id, doc.storagePath)
+    if (!storageResult.success) {
+      await audit(
+        user,
+        "delete",
+        "Menghapus Dokumen Fisik Gagal",
+        doc.title,
+        `Gagal menghapus file fisik storage/documents/${id}/: ${storageResult.error}`,
+        req,
+        "FAILED"
+      )
+      return NextResponse.json(
+        { success: false, error: `Gagal menghapus file fisik dokumen: ${storageResult.error}` },
+        { status: 500 }
+      )
+    }
+
+    // 2. Remove document record from database
     await prisma.document.delete({ where: { id } })
-    await audit(user, "delete", "Menghapus Dokumen", doc.title, "Dokumen dihapus secara permanen", req)
-    return NextResponse.json({ success: true })
+
+    // 3. Record permanent deletion in audit log
+    await audit(
+      user,
+      "delete",
+      "Menghapus Dokumen Permanen",
+      doc.title,
+      `Dokumen dan seluruh berkas fisik di storage/documents/${id}/ berhasil dimusnahkan oleh ${user.name}`,
+      req,
+      "SUCCESS"
+    )
+
+    return NextResponse.json({ success: true, message: "Dokumen dan file fisik berhasil dihapus permanen." })
   } catch (err) {
     return apiError(err)
   }

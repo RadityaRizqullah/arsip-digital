@@ -8,17 +8,17 @@ export async function GET(req: NextRequest) {
     const [stats, categories, recentDocs, recentLogs, fileTypeResult] = await prisma.$transaction([
       prisma.$queryRaw<{ total_documents: number; total_categories: number; trash_count: number; recent_audit_count: number }[]>`
         SELECT
-          (SELECT COUNT(*)::int FROM documents WHERE "deletedAt" IS NULL) as total_documents,
+          (SELECT COUNT(*)::int FROM documents WHERE "deletedAt" IS NULL AND (deletion_status = 'active' OR deletion_status IS NULL)) as total_documents,
           (SELECT COUNT(*)::int FROM categories WHERE active=true) as total_categories,
-          (SELECT COUNT(*)::int FROM documents WHERE "deletedAt" IS NOT NULL) as trash_count,
+          (SELECT COUNT(*)::int FROM documents WHERE "deletedAt" IS NOT NULL OR deletion_status IN ('pending_deletion', 'deleted')) as trash_count,
           (SELECT COUNT(*)::int FROM audit_logs WHERE "createdAt">NOW()-INTERVAL '1 DAY') as recent_audit_count
       `,
       prisma.category.findMany({ where: { active: true }, orderBy: { name: "asc" }, take: 6, select: { id: true, name: true, code: true } }),
-      prisma.document.findMany({ where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 5, select: { id: true, title: true, documentNumber: true, category: true, applicantName: true, rtRw: true, status: true, fileType: true, createdAt: true } }),
+      prisma.document.findMany({ where: { deletedAt: null, deletionStatus: "active" }, orderBy: { createdAt: "desc" }, take: 5, select: { id: true, title: true, documentNumber: true, category: true, applicantName: true, rtRw: true, status: true, fileType: true, createdAt: true } }),
       prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 5, select: { id: true, createdAt: true, userName: true, actionName: true, targetResource: true, ipAddress: true } }),
       prisma.document.groupBy({
         by: ["fileType"],
-        where: { deletedAt: null, fileType: { not: null }, fileType: { not: "" } },
+        where: { deletedAt: null, deletionStatus: "active", fileType: { not: null }, fileType: { not: "" } },
         _count: true,
       }),
     ])

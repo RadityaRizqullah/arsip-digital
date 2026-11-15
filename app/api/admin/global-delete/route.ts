@@ -32,24 +32,17 @@ export async function POST(req: NextRequest) {
     )
 
     // Delete files from storage and audit
-    const fs = await import("fs")
-    const path = await import("path")
+    const { deleteDocumentStorage } = await import("@/lib/storage")
 
     for (let i = 0; i < documents.length; i++) {
       const doc = documents[i]
       const result = results[i]
 
       if (result !== null) {
-        // File deletion is non-critical - log errors but don't fail
-        if (doc.storagePath) {
-          try {
-            const filePath = path.join(process.cwd(), "uploads", doc.storagePath)
-            if (fs.existsSync(filePath)) {
-              fs.unlinkSync(filePath)
-            }
-          } catch (e) {
-            console.error(`[global-delete] Failed to delete file: ${doc.storagePath}`, e)
-          }
+        // Physical directory deletion from storage/documents/{id}/
+        const storageResult = deleteDocumentStorage(doc.id, doc.storagePath)
+        if (!storageResult.success) {
+          console.error(`[global-delete] Failed to delete document directory for ${doc.id}: ${storageResult.error}`)
         }
 
         // Audit log for each deleted document
@@ -59,8 +52,9 @@ export async function POST(req: NextRequest) {
             "delete",
             "Global Delete Dokumen",
             doc.title,
-            reason ?? `Dihapus secara global oleh ${user.name}`,
-            req
+            reason ?? `Dihapus secara global oleh ${user.name}. Berkas fisik dimusnahkan.`,
+            req,
+            storageResult.success ? "SUCCESS" : "FAILED"
           )
         } catch (auditErr) {
           console.error("[global-delete] Audit failed:", auditErr)

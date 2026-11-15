@@ -20,6 +20,7 @@ import {
   GridSkeleton, ColSortIcon,
   type SortKey, SORT_OPTIONS, sortDocuments,
 } from "@/components/documents/documents-content"
+import { DeleteDocumentDialog } from "@/components/documents/delete-document-dialog"
 
 // ─── My Documents skeleton ────────────────────────────────────────────────────
 
@@ -70,6 +71,9 @@ export function MyDocumentsContent() {
   const [deleting, setDeleting] = useState<string | null>(null)
   const [detailDoc, setDetailDoc] = useState<ArchiveDocument | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [deleteTargetId, setDeleteTargetId] = useState<string>("")
+  const [deleteTargetTitle, setDeleteTargetTitle] = useState<string>("")
 
   const load = useCallback(async (overrideSearch?: string) => {
     setLoading(true)
@@ -103,19 +107,17 @@ export function MyDocumentsContent() {
   }, [search])
 
   const deleteDocument = async (id: string) => {
-    if (!window.confirm("Hapus dokumen ini beserta file fisiknya? Tindakan ini tidak dapat dibatalkan.")) return
-    setDeleting(id)
-    try {
-      const res = await fetch(`/api/documents/${id}`, { method: "DELETE" })
-      const data = await res.json()
-      if (!res.ok || !data.success) throw new Error(data.error ?? "Gagal menghapus dokumen")
-      setDocuments((current) => current.filter((doc) => doc.id !== id))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal menghapus dokumen")
-    } finally {
-      setDeleting(null)
-    }
+    const doc = documents.find(d => d.id === id)
+    if (!doc) return
+    
+    setDeleteTargetId(id)
+    setDeleteTargetTitle(doc.title)
+    setDeleteDialogOpen(true)
   }
+  
+  const handleDeleteSuccess = useCallback(() => {
+    setDocuments((current) => current.filter((doc) => doc.id !== deleteTargetId))
+  }, [deleteTargetId])
 
   const filteredDocuments = useMemo(() => sortDocuments(documents, sortKey), [documents, sortKey])
 
@@ -274,6 +276,17 @@ export function MyDocumentsContent() {
 
       {/* ── Detail Modal ─────────────────────────────────────────────── */}
       <DocumentDetailModal doc={detailDoc} open={modalOpen} onClose={closeDetail} />
+
+      {/* ── Delete Dialog ─────────────────────────────────────────────── */}
+      <DeleteDocumentDialog
+        open={deleteDialogOpen}
+        onOpenChange={setDeleteDialogOpen}
+        documentTitle={deleteTargetTitle}
+        documentId={deleteTargetId}
+        isAdmin={false}
+        isOwner={true}
+        onSuccess={handleDeleteSuccess}
+      />
     </div>
   )
 }

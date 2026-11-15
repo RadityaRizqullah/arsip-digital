@@ -81,6 +81,7 @@ export async function POST(req: NextRequest) {
       FROM documents d
       WHERE d.embedding IS NOT NULL
         AND d."deletedAt" IS NULL
+        AND (d.deletion_status = 'active' OR d.deletion_status IS NULL)
         ${categoryClause}
         ${yearClause}
         AND (1 - (d.embedding <=> '${vectorStr}'::vector)) >= ${clampedThreshold}

@@ -15,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { DeleteDocumentDialog } from "@/components/documents/delete-document-dialog"
 import {
   Search, Eye, Download, FileText, Calendar, User, CheckCircle2, Clock,
   RotateCcw, LayoutGrid, List, Info, Hash, Folder, ArrowUpDown,
@@ -612,6 +613,9 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [deleting, setDeleting] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [deleteTargetId, setDeleteTargetId] = useState<string>("")
+  const [deleteTargetTitle, setDeleteTargetTitle] = useState<string>("")
 
   useEffect(() => {
     fetch("/api/categories")
@@ -695,27 +699,20 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
     }
   }
 
-  // Delete a single document (for admin only)
+  // Delete or request deletion for a single document
   const handleDelete = useCallback(async (id: string) => {
-    if (confirm("Apakah Anda yakin ingin menghapus dokumen ini?")) {
-      setDeleting(true)
-      try {
-        const res = await fetch(`/api/documents/${id}`, { method: "DELETE" })
-        const data = await res.json()
-        if (res.ok && data.success) {
-          setDocuments((prev) => prev.filter((d) => d.id !== id))
-          // Trigger reload of documents to refresh the list
-          void loadDocuments()
-        } else {
-          alert(data.error ?? "Gagal menghapus dokumen")
-        }
-      } catch (err) {
-        alert("Terjadi kesalahan saat menghapus dokumen")
-      } finally {
-        setDeleting(false)
-      }
-    }
-  }, [loadDocuments])
+    const doc = documents.find(d => d.id === id)
+    if (!doc) return
+    
+    setDeleteTargetId(id)
+    setDeleteTargetTitle(doc.title)
+    setDeleteDialogOpen(true)
+  }, [documents])
+  
+  const handleDeleteSuccess = useCallback(() => {
+    setDocuments((prev) => prev.filter((d) => d.id !== deleteTargetId))
+    void loadDocuments()
+  }, [deleteTargetId, loadDocuments])
 
   // Global delete for admin - delete multiple documents permanently
   const performGlobalDelete = useCallback(async () => {
@@ -950,7 +947,7 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
       ) : view === "grid" ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {filteredDocuments.map((doc) => (
-            <DocumentGridCard key={doc.id} doc={doc} onDetail={openDetail} isAdmin={isAdmin} onDelete={isAdmin ? handleDelete : undefined} deleting={deleting} />
+            <DocumentGridCard key={doc.id} doc={doc} onDetail={openDetail} isAdmin={isAdmin} onDelete={handleDelete} deleting={deleting} />
           ))}
         </div>
       ) : (
@@ -994,7 +991,7 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
             </thead>
             <tbody className="divide-y divide-border/50 text-xs">
               {filteredDocuments.map((doc) => (
-                <DocumentListRow key={doc.id} doc={doc} onDetail={openDetail} isAdmin={isAdmin} onDelete={isAdmin ? handleDelete : undefined} deleting={deleting} />
+                <DocumentListRow key={doc.id} doc={doc} onDetail={openDetail} isAdmin={isAdmin} onDelete={handleDelete} deleting={deleting} />
               ))}
             </tbody>
           </table>
@@ -1007,6 +1004,16 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
         open={modalOpen}
         onClose={closeDetail}
         isAdmin={isAdmin}
+      />
+
+      {/* ── Delete Dialog ─────────────────────────────────────────────── */}
+      <DeleteDocumentDialog
+        open={deleteDialogOpen}
+        onOpenChange={setDeleteDialogOpen}
+        documentTitle={deleteTargetTitle}
+        documentId={deleteTargetId}
+        isAdmin={isAdmin}
+        onSuccess={handleDeleteSuccess}
       />
 
       {/* Global Delete Confirmation Dialog */}

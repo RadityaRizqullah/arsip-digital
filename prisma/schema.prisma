@@ -23,6 +23,8 @@ model User {
   department   String    @default("")
   lastLogin    DateTime? @map("last_login") @db.Timestamp(6)
   sessions     Session[]
+  requestedDeletions DocumentDeletionRequest[] @relation("RequestedDeletions")
+  approvedDeletions  DocumentDeletionRequest[] @relation("ApprovedDeletions")
 
   @@map("users")
 }
@@ -104,17 +106,41 @@ model Document {
   createdAt          DateTime               @default(now()) @map("createdAt") @db.Timestamp(6)
   updatedAt          DateTime               @default(now()) @map("updatedAt") @db.Timestamp(6)
   deletedAt          DateTime?              @map("deletedAt") @db.Timestamp(6)
+  deleted_at         DateTime?              @map("deleted_at") @db.Timestamp(6)
+  deletionStatus     String                 @default("active") @map("deletion_status")
   deletedBy          String?                @map("deletedBy")
   deleteReason       String                 @default("") @map("deleteReason")
   classificationCode String                 @default("") @map("classificationCode")
   thumbnailPath      String?
   thumbnailUrl       String?                @map("thumbnailUrl")
+  deletionRequests   DocumentDeletionRequest[]
 
   @@index([category])
   @@index([year])
   @@index([status])
+  @@index([deletionStatus])
   @@index([classificationCode], map: "documents_classification_idx")
   @@map("documents")
+}
+
+model DocumentDeletionRequest {
+  id          String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  documentId  String    @map("document_id")
+  requestedBy String    @map("requested_by")
+  approvedBy  String?   @map("approved_by")
+  reason      String
+  status      String    @default("pending")
+  requestedAt DateTime  @default(now()) @map("requested_at") @db.Timestamp(6)
+  reviewedAt  DateTime? @map("reviewed_at") @db.Timestamp(6)
+
+  document    Document  @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  requester   User      @relation("RequestedDeletions", fields: [requestedBy], references: [id], onDelete: Cascade)
+  approver    User?     @relation("ApprovedDeletions", fields: [approvedBy], references: [id], onDelete: SetNull)
+
+  @@index([documentId])
+  @@index([status])
+  @@index([requestedBy])
+  @@map("document_deletion_requests")
 }
 
 model Setting {

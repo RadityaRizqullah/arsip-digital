@@ -7,6 +7,7 @@ import {
   FolderTree,
   Users,
   ShieldCheck,
+  ShieldAlert,
   Trash2,
   LogOut,
   Landmark,
@@ -21,7 +22,16 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Badge } from "@/components/ui/badge"
 
-const adminNavItems = [
+interface AdminNavItem {
+  icon: any
+  label: string
+  href: string
+  description: string
+  badge?: string | number
+  badgeVariant?: "destructive" | "default"
+}
+
+const adminNavItems: AdminNavItem[] = [
   {
     icon: LayoutDashboard,
     label: "Admin Dashboard",
@@ -63,7 +73,7 @@ const adminNavItems = [
     label: "Tempat Sampah",
     href: "/admin/trash",
     badgeVariant: "destructive" as const,
-    description: "Dokumen terhapus & restore",
+    description: "Dokumen terhapus & persetujuan hapus",
   },
   {
     icon: Settings,

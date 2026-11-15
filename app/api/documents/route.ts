@@ -84,7 +84,7 @@ export async function GET(req: NextRequest) {
     const limit = Math.min(parseInt(searchParams.get("limit") ?? "50", 10), 200)
     const offset = parseInt(searchParams.get("offset") ?? "0", 10)
 
-    const where: Prisma.DocumentWhereInput = { deletedAt: null }
+    const where: Prisma.DocumentWhereInput = { deletedAt: null, deletionStatus: "active" }
 
     if (category) where.category = { contains: category, mode: "insensitive" }
     if (year) where.year = parseInt(year, 10)
@@ -110,7 +110,7 @@ export async function GET(req: NextRequest) {
         orderBy: { createdAt: "desc" },
         skip: offset,
         take: limit,
-        select: { id: true, title: true, documentNumber: true, category: true, classificationCode: true, year: true, date: true, fileType: true, fileSize: true, fileUrl: true, storagePath: true, uploadedBy: true, status: true, applicantName: true, applicantNik: true, rtRw: true, verifiedBy: true, version: true, description: true, tags: true, ocrSnippet: true, storageLocation: true, ocrConfidence: true, thumbnailUrl: true, createdAt: true, updatedAt: true },
+        select: { id: true, title: true, documentNumber: true, category: true, classificationCode: true, year: true, date: true, fileType: true, fileSize: true, fileUrl: true, storagePath: true, uploadedBy: true, status: true, deletionStatus: true, applicantName: true, applicantNik: true, rtRw: true, verifiedBy: true, version: true, description: true, tags: true, ocrSnippet: true, storageLocation: true, ocrConfidence: true, thumbnailUrl: true, createdAt: true, updatedAt: true },
       }),
       prisma.document.count({ where }),
     ])

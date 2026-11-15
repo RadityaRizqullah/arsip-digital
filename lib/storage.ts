@@ -16,11 +16,13 @@ import path from "path"
 export const STORAGE_ROOT = path.join(process.cwd(), "storage")
 export const TEMP_ROOT = path.join(STORAGE_ROOT, "temp")
 export const DOCS_ROOT = path.join(STORAGE_ROOT, "documents")
+export const TRASH_ROOT = path.join(STORAGE_ROOT, "trash")
 
 /** Ensure base directories exist (idempotent). */
 export function ensureStorageDirs() {
   fs.mkdirSync(TEMP_ROOT, { recursive: true })
   fs.mkdirSync(DOCS_ROOT, { recursive: true })
+  fs.mkdirSync(TRASH_ROOT, { recursive: true })
 }
 
 /** Absolute path of a temp job file given its relative storage path. */
@@ -81,5 +83,72 @@ export function moveFile(src: string, dst: string) {
     // Cross-device or locked — copy then delete
     fs.copyFileSync(src, dst)
     fs.unlinkSync(src)
+  }
+}
+
+/**
+ * Permanently deletes the entire storage directory for a document:
+ *   storage/documents/<docId>/
+ * including all files and subdirectories (original file, thumbnails, etc.).
+ * Also checks any legacy path in uploads/ or storage/ if given.
+ * Ensures no orphaned files or directories remain.
+ */
+export function deleteDocumentStorage(
+  docId: string,
+  storagePath?: string | null
+): { success: boolean; error?: string } {
+  try {
+    if (!docId || docId.includes("..") || docId.includes("/") || docId.includes("\\")) {
+      throw new Error("Invalid document ID")
+    }
+
+    // 1. Delete canonical document directory: storage/documents/<docId>/
+    const docDir = path.join(DOCS_ROOT, docId)
+    const resolvedDocDir = path.resolve(docDir)
+    const resolvedDocsRoot = path.resolve(DOCS_ROOT)
+
+    if (resolvedDocDir.startsWith(resolvedDocsRoot)) {
+      if (fs.existsSync(resolvedDocDir)) {
+        fs.rmSync(resolvedDocDir, { recursive: true, force: true })
+        if (fs.existsSync(resolvedDocDir)) {
+          throw new Error(`Failed to remove document directory: ${resolvedDocDir}`)
+        }
+      }
+    }
+
+    // 2. Also check and clean if in storage/trash/<docId>/
+    const trashDir = path.join(TRASH_ROOT, docId)
+    const resolvedTrashDir = path.resolve(trashDir)
+    const resolvedTrashRoot = path.resolve(TRASH_ROOT)
+    if (resolvedTrashDir.startsWith(resolvedTrashRoot)) {
+      if (fs.existsSync(resolvedTrashDir)) {
+        fs.rmSync(resolvedTrashDir, { recursive: true, force: true })
+      }
+    }
+
+    // 3. Clean legacy uploads/ if storagePath was set
+    if (storagePath) {
+      try {
+        const legacyPath = path.join(process.cwd(), "uploads", storagePath)
+        if (fs.existsSync(legacyPath)) {
+          fs.rmSync(legacyPath, { recursive: true, force: true })
+        }
+      } catch (legacyErr) {
+        console.warn(`[storage] Could not clean legacy uploads file for ${docId}:`, legacyErr)
+      }
+
+      try {
+        const storageAbs = absFromRel(storagePath)
+        if (fs.existsSync(storageAbs) && !storageAbs.startsWith(resolvedDocDir)) {
+          fs.rmSync(storageAbs, { recursive: true, force: true })
+        }
+      } catch {}
+    }
+
+    return { success: true }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    console.error(`[storage] Permanent deletion failed for document ${docId}:`, message)
+    return { success: false, error: message }
   }
 }
