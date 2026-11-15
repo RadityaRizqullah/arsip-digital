@@ -79,6 +79,7 @@ type SerializedFile = {
   scanFileSizeKb?: number
   hadRawFile?: boolean  // true when original had rawFile (non-scanned upload)
   tempPath?: string     // temporary storage path for file persistence
+  previewUrl?: string   // server URL to use for preview when rawFile is absent
 }
 
 type WizardSnapshot = {
@@ -140,6 +141,7 @@ export function UploadWorkflow() {
     scanFileType?: string
     scanFileSizeKb?: number
     tempPath?: string
+    previewUrl?: string
   } | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -154,6 +156,16 @@ export function UploadWorkflow() {
     setMounted(true)
 
     cleanupOldFiles().catch(() => {})
+
+    // ── Helper: resolve the correct fetch URL for a stored tempPath ──────────
+    // New-style paths (temp/<jobId>/original.pdf) live in storage/ and are served
+    // by /api/storage/. Legacy paths (flat filename) live in uploads/temp/ and
+    // are served by /api/upload/temp?path=.
+    function tempFetchUrl(tempPath: string): string {
+      return tempPath.includes("/") || tempPath.includes("\\")
+        ? `/api/storage/${tempPath.split("/").map(encodeURIComponent).join("/")}`
+        : `/api/upload/temp?path=${encodeURIComponent(tempPath)}`
+    }
 
     // ── Helper: restore from sessionStorage (same-session fallback) ──────────
     function restoreFromSessionStorage() {
@@ -183,6 +195,7 @@ export function UploadWorkflow() {
         ...(sf.scanFileType    ? { scanFileType: sf.scanFileType }             : {}),
         ...(sf.scanFileSizeKb != null ? { scanFileSizeKb: sf.scanFileSizeKb } : {}),
         ...(sf.tempPath        ? { tempPath: sf.tempPath }                     : {}),
+        ...(sf.previewUrl      ? { previewUrl: sf.previewUrl }                 : {}),
       }
       setUploadedFile(restoredFile)
 
@@ -204,7 +217,7 @@ export function UploadWorkflow() {
         setOcrProgress(10)
         if (sf.scanned) { setCurrentStep(3); return }
         if (sf.tempPath) {
-          fetch(`/api/upload/temp?path=${encodeURIComponent(sf.tempPath)}`)
+          fetch(tempFetchUrl(sf.tempPath))
             .then(res => { if (!res.ok) throw new Error("not found"); return res.blob() })
             .then(blob => {
               const mimeType = sf.type === "PDF" ? "application/pdf" : `image/${sf.type.toLowerCase()}`
@@ -236,7 +249,7 @@ export function UploadWorkflow() {
       if (sf.hadRawFile && !sf.scanned) {
         const restoreRaw = (fallback: () => void) => {
           if (sf.tempPath) {
-            fetch(`/api/upload/temp?path=${encodeURIComponent(sf.tempPath)}`)
+            fetch(tempFetchUrl(sf.tempPath))
               .then(res => { if (!res.ok) throw new Error("not found"); return res.blob() })
               .then(blob => {
                 const mimeType = sf.type === "PDF" ? "application/pdf" : `image/${sf.type.toLowerCase()}`
@@ -273,12 +286,19 @@ export function UploadWorkflow() {
 
         setActiveJobId(storedJobId)
 
-        // Restore file info display
+        // Restore file info display.
+        // previewUrl lets the preview panel show the file immediately after refresh
+        // without needing rawFile in memory.
+        const fileStorageUrl = job.filePath
+          ? `/api/storage/${job.filePath.split("/").map(encodeURIComponent).join("/")}`
+          : null
+
         setUploadedFile({
           name: job.originalName || "document",
           size: job.fileSize || "",
           type: job.fileType || "",
           tempPath: job.filePath,
+          ...(fileStorageUrl ? { previewUrl: fileStorageUrl } : {}),
         })
 
         // Restore OCR results
@@ -316,8 +336,16 @@ export function UploadWorkflow() {
         } else if (dbStatus === "failed") {
           setCurrentStep(job.currentStep as UploadStep)
           setOcrError(job.errorMessage ?? "Terjadi kesalahan saat memproses dokumen.")
+        } else if (dbStatus === "uploaded") {
+          // File is on disk but OCR hasn't started — kick off processing and show step 2
+          setCurrentStep(2)
+          setOcrProgress(5)
+          fetch(`/api/upload-jobs/${storedJobId}/process`, { method: "POST" })
+            .then(r => r.json())
+            .then(pd => { if (pd.success) startPolling(storedJobId!) })
+            .catch(() => {})
         } else {
-          // "uploaded" — back to step 1
+          // Unknown/unexpected status — start fresh
           setCurrentStep(1)
         }
       })
@@ -407,15 +435,17 @@ export function UploadWorkflow() {
   }, [])
 
   // Stable object URL for the preview panel — recomputed only when rawFile changes.
+  // Falls back to a server URL (previewUrl) when no rawFile is available (e.g. after page refresh).
   const previewObjectUrl = useMemo(() => {
-    if (!uploadedFile?.rawFile) return null
-    return URL.createObjectURL(uploadedFile.rawFile)
-  }, [uploadedFile?.rawFile])
+    if (uploadedFile?.rawFile) return URL.createObjectURL(uploadedFile.rawFile)
+    if (uploadedFile?.previewUrl) return uploadedFile.previewUrl
+    return null
+  }, [uploadedFile?.rawFile, uploadedFile?.previewUrl])
 
-  // Revoke the object URL on unmount or when it changes.
+  // Revoke the object URL on unmount or when it changes (only for blob: URLs, not server URLs).
   useEffect(() => {
     return () => {
-      if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl)
+      if (previewObjectUrl?.startsWith("blob:")) URL.revokeObjectURL(previewObjectUrl)
     }
   }, [previewObjectUrl])
 
@@ -563,6 +593,7 @@ export function UploadWorkflow() {
             scanFileType: uploadedFile.scanFileType,
             scanFileSizeKb: uploadedFile.scanFileSizeKb,
             tempPath: uploadedFile.tempPath,
+            previewUrl: uploadedFile.previewUrl,
             hadRawFile: !!uploadedFile.rawFile,
           }
         : null,
@@ -840,8 +871,43 @@ export function UploadWorkflow() {
     setSaveLoading(true)
     setSaveError(null)
     try {
-      // For scanned documents the file was already saved to /uploads by the
-      // scan-process API route. Skip the /api/upload step.
+      // ── Fast path: job-based upload → call the confirm endpoint ──────────
+      // The confirm endpoint atomically moves the temp file to permanent storage
+      // and creates the Document record in a single transaction.
+      if (activeJobId && !uploadedFile.scanned) {
+        const confirmRes = await fetch(`/api/upload-jobs/${activeJobId}/confirm`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: metadata.title,
+            documentNumber: metadata.documentNumber,
+            category: metadata.category,
+            classificationCode: metadata.classificationCode,
+            year: metadata.year,
+            date: metadata.date,
+            applicantName: metadata.applicantName,
+            applicantNik: metadata.applicantNik,
+            description: metadata.description,
+            storageLocation: metadata.storageLocation,
+            tags: metadata.tags,
+            ocrSnippet: ocrText.slice(0, 300),
+            ocrFullText: ocrText,
+            ocrConfidence: 0,
+          }),
+        })
+        const confirmData = await confirmRes.json()
+        if (!confirmRes.ok || !confirmData.success) {
+          throw new Error(confirmData.error ?? "Gagal mengkonfirmasi dokumen")
+        }
+        setSavedDocId(confirmData.id)
+        clearActiveJob()
+        clearFileCache("upload_workflow_file").catch(() => {})
+        clearWizardSnapshot()
+        setCurrentStep(5)
+        return
+      }
+
+      // ── Legacy path: scanned docs or direct-upload without a job ─────────
       let fileType: string
       let fileSize: string
       let fileUrl: string
@@ -953,8 +1019,9 @@ export function UploadWorkflow() {
         clearActiveJob()
       }
 
-      // Clean up temp file and cache after successful save
-      if (uploadedFile.tempPath) {
+      // Clean up temp file and cache after successful save (legacy path only)
+      // Job-based uploads are cleaned up by the confirm endpoint.
+      if (uploadedFile.tempPath && !uploadedFile.tempPath.includes("/") && !uploadedFile.tempPath.includes("\\")) {
         fetch(`/api/upload/temp?path=${encodeURIComponent(uploadedFile.tempPath)}`, {
           method: "DELETE",
         }).catch(() => {})
@@ -972,16 +1039,17 @@ export function UploadWorkflow() {
   }
 
   const handleReset = () => {
-    // Clear DB job ID from localStorage and stop polling
-    clearActiveJob()
-
-    // Clean up temp file if exists
-    if (uploadedFile?.tempPath) {
+    // Cancel the DB job and delete its temp file
+    if (activeJobId) {
+      fetch(`/api/upload-jobs/${activeJobId}`, { method: "DELETE" }).catch(() => {})
+    } else if (uploadedFile?.tempPath) {
+      // Legacy temp path cleanup
       fetch(`/api/upload/temp?path=${encodeURIComponent(uploadedFile.tempPath)}`, {
         method: "DELETE",
       }).catch(() => {})
     }
 
+    clearActiveJob()
     clearWizardSnapshot()
     clearFileCache("upload_workflow_file").catch(() => {})
     setCurrentStep(1)
@@ -1373,8 +1441,8 @@ export function UploadWorkflow() {
             </div>
           )}
 
-          {/* Warn on step 3 when a non-scanned file was lost after page refresh */}
-          {uploadedFile && !uploadedFile.scanned && !uploadedFile.rawFile && (
+          {/* Warn on step 3 when a non-scanned file was lost after page refresh AND not accessible via tempPath */}
+          {uploadedFile && !uploadedFile.scanned && !uploadedFile.rawFile && !uploadedFile.tempPath && (
             <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3 text-xs text-amber-700 dark:text-amber-400 flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
@@ -1657,8 +1725,8 @@ export function UploadWorkflow() {
                   </div>
                 </div>
 
-                {/* Warn when a non-scanned file was lost after page refresh */}
-                {uploadedFile && !uploadedFile.scanned && !uploadedFile.rawFile && (
+                {/* Warn when a non-scanned file was lost after page refresh AND not accessible via tempPath */}
+                {uploadedFile && !uploadedFile.scanned && !uploadedFile.rawFile && !uploadedFile.tempPath && (
                   <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3 text-xs text-amber-700 dark:text-amber-400 flex items-start gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>

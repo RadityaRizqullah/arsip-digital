@@ -3,6 +3,7 @@ import prisma from "@/lib/db"
 import { suggestDocumentMetadata } from "@/lib/llm"
 import fs from "fs"
 import path from "path"
+import { absFromRel } from "@/lib/storage"
 
 export const dynamic = "force-dynamic"
 
@@ -32,7 +33,11 @@ async function runProcessing(jobId: string): Promise<void> {
   let ocrEngine: string | null = null
 
   try {
-    const filePath = path.join(process.cwd(), "uploads", job.filePath)
+    // filePath is a relative path from storage root, e.g. "temp/<id>/original.pdf"
+    // Support legacy flat-uploads paths (no slash = old format, stored directly in uploads/)
+    const filePath = job.filePath.includes("/") || job.filePath.includes("\\")
+      ? absFromRel(job.filePath)
+      : path.join(process.cwd(), "uploads", job.filePath)
     if (!fs.existsSync(filePath)) {
       throw new Error("Uploaded file not found on disk.")
     }

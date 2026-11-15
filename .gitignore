@@ -30,4 +30,10 @@ next-env.d.ts
 .venv-ocr
 /uploads/
 
+# Storage directories — keep structure but ignore file contents
+/storage/temp/**
+!/storage/temp/.gitkeep
+/storage/documents/**
+!/storage/documents/.gitkeep
+
 python/__pycache__/

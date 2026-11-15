@@ -3,6 +3,12 @@ import prisma from "@/lib/db"
 import { currentUser } from "@/lib/auth"
 import path from "path"
 import fs from "fs"
+import {
+  ensureStorageDirs,
+  absTempPath,
+  relTempPath,
+  extOf,
+} from "@/lib/storage"
 
 export const dynamic = "force-dynamic"
 
@@ -26,7 +32,7 @@ export async function POST(req: NextRequest) {
 
     const allowedTypes = ["application/pdf", "image/jpeg", "image/png", "image/jpg"]
     const allowedExts = [".pdf", ".jpg", ".jpeg", ".png"]
-    const ext = path.extname(file.name).toLowerCase()
+    const ext = extOf(file.name)
 
     if (!allowedTypes.includes(file.type) && !allowedExts.includes(ext)) {
       return NextResponse.json({ success: false, error: "Tipe file tidak didukung. Gunakan PDF, JPG, atau PNG." }, { status: 400 })
@@ -37,30 +43,34 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Ukuran file melebihi batas 30MB." }, { status: 400 })
     }
 
-    // Save file to disk
-    const uploadsDir = path.join(process.cwd(), "uploads")
-    if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true })
+    // Generate a job ID first so we can create the subdirectory
+    const jobId = crypto.randomUUID()
 
-    const timestamp = Date.now()
-    const safeName = sanitizeFilename(file.name)
-    const filename = `job_${timestamp}_${safeName}`
-    const filePath = path.join(uploadsDir, filename)
+    ensureStorageDirs()
+
+    // Save file to storage/temp/<jobId>/original.<ext>
+    const absPath = absTempPath(jobId, ext)
+    fs.mkdirSync(path.dirname(absPath), { recursive: true })
 
     const arrayBuffer = await file.arrayBuffer()
-    fs.writeFileSync(filePath, Buffer.from(arrayBuffer))
+    fs.writeFileSync(absPath, Buffer.from(arrayBuffer))
 
     const fileType = ext === ".jpg" || ext === ".jpeg" ? "JPG" : ext === ".png" ? "PNG" : "PDF"
     const fileSizeKb = Math.round(file.size / 1024)
     const fileSize = fileSizeKb >= 1024 ? `${(fileSizeKb / 1024).toFixed(1)} MB` : `${fileSizeKb} KB`
 
-    // Create job record in DB
+    // Relative path stored in DB  e.g. "temp/<jobId>/original.pdf"
+    const relPath = relTempPath(jobId, ext)
+
+    // Create job record in DB with the pre-generated ID
     const job = await prisma.documentUploadJob.create({
       data: {
+        id: jobId,
         userId: user?.id ?? null,
         status: "uploaded",
         currentStep: 1,
         progress: 0,
-        filePath: filename,
+        filePath: relPath,
         originalName: file.name,
         fileType,
         fileSize,
@@ -70,7 +80,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       jobId: job.id,
-      filename,
+      filePath: relPath,
       fileType,
       fileSize,
       originalName: file.name,
@@ -97,23 +107,11 @@ export async function GET(req: NextRequest) {
       },
       orderBy: { updatedAt: "desc" },
       take: limit,
-      select: {
-        id: true,
-        status: true,
-        currentStep: true,
-        progress: true,
-        originalName: true,
-        fileType: true,
-        fileSize: true,
-        errorMessage: true,
-        createdAt: true,
-        updatedAt: true,
-      },
     })
 
     return NextResponse.json({ success: true, jobs })
   } catch (err) {
     console.error("[upload-jobs GET]", err)
-    return NextResponse.json({ success: false, error: "Failed to retrieve jobs." }, { status: 500 })
+    return NextResponse.json({ success: false, error: "Gagal mengambil daftar job." }, { status: 500 })
   }
 }

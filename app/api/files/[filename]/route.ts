@@ -1,6 +1,24 @@
+/**
+ * GET /api/files/[filename]
+ *
+ * Legacy file serving route — serves files from the flat uploads/ directory.
+ * New documents use /api/storage/[...path] instead.
+ * This route is kept for backward compatibility with existing document records
+ * that have fileUrl pointing to /api/files/<name>.
+ */
+
 import { NextRequest, NextResponse } from "next/server"
 import path from "path"
 import fs from "fs"
+
+export const dynamic = "force-dynamic"
+
+const MIME: Record<string, string> = {
+  ".pdf": "application/pdf",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+}
 
 export async function GET(
   req: NextRequest,
@@ -21,11 +39,7 @@ export async function GET(
     }
 
     const ext = path.extname(safeName).toLowerCase()
-    let contentType = "application/octet-stream"
-    if (ext === ".pdf") contentType = "application/pdf"
-    else if (ext === ".jpg" || ext === ".jpeg") contentType = "image/jpeg"
-    else if (ext === ".png") contentType = "image/png"
-
+    const contentType = MIME[ext] ?? "application/octet-stream"
     const fileBuffer = fs.readFileSync(filePath)
 
     return new NextResponse(fileBuffer, {

@@ -33,10 +33,27 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    // Resolve and validate the path — must stay inside uploads/
+    // Resolve and validate the path
+    // Supports both:
+    //   - Legacy: bare filename inside uploads/ (no slash)
+    //   - New: relative path inside storage/ (contains slash, e.g. "documents/<id>/original.pdf")
     const uploadsDir = path.join(process.cwd(), "uploads")
-    const safeName = path.basename(storagePath) // strip any directory components
-    const filePath = path.join(uploadsDir, safeName)
+    const storageDir = path.join(process.cwd(), "storage")
+
+    let filePath: string
+    let safeName: string
+    if (storagePath.includes("/") || storagePath.includes("\\")) {
+      // New structured path — resolve relative to storage/
+      const normalized = path.normalize(storagePath).replace(/\\/g, "/")
+      if (normalized.startsWith("..")) {
+        return NextResponse.json({ success: false, error: "Invalid path" }, { status: 400 })
+      }
+      filePath = path.join(storageDir, normalized)
+      safeName = path.basename(filePath)
+    } else {
+      safeName = path.basename(storagePath)
+      filePath = path.join(uploadsDir, safeName)
+    }
 
     if (!fs.existsSync(filePath)) {
       return NextResponse.json(
