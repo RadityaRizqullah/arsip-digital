@@ -274,17 +274,21 @@ export function DocumentGridCard({
   const isImage = ["jpg", "jpeg", "png", "gif", "webp"].includes((doc.fileType ?? "").toLowerCase())
 
   return (
-    <Card className="group flex min-w-0 flex-col overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm transition-all duration-200 hover:shadow-md">
+    <Card className="group flex min-w-0 flex-col overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm transition-all duration-200 hover:shadow-md hover:border-primary/40">
       {/* Thumbnail */}
-      <div className="relative flex h-40 items-center justify-center overflow-hidden border-b border-border/50 bg-muted/40">
+      <div
+        className="relative flex aspect-[3/4] w-full items-center justify-center overflow-hidden border-b border-border/50 bg-muted/20 p-2 cursor-pointer select-none"
+        onClick={() => onDetail(doc)}
+      >
         {thumbUrl || isImage ? (
           <img
             src={thumbUrl || url || undefined}
             alt={doc.title}
-            className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+            className="max-h-full max-w-full object-contain rounded-sm shadow-xs transition-opacity duration-200"
+            loading="lazy"
           />
         ) : (
-          <div className="flex h-[108%] w-[80%] flex-col rounded-t-sm border border-slate-200/80 bg-white p-2.5 shadow-[0_2px_8px_rgba(0,0,0,0.06)] transition-transform duration-200 group-hover:-translate-y-0.5">
+          <div className="flex h-[90%] w-[78%] flex-col rounded-sm border border-slate-200/90 bg-white p-2.5 shadow-sm transition-transform duration-200 group-hover:-translate-y-0.5">
             <div className="mb-2 flex items-center gap-1.5 border-b border-slate-200 pb-1.5">
               <FileIcon className={`h-3 w-3 ${fileTypeColor(doc.fileType)}`} />
               <div className="h-1 w-2/5 rounded-full bg-slate-200" />
@@ -295,7 +299,7 @@ export function DocumentGridCard({
               <div className="h-1 w-full rounded bg-slate-200" />
               <div className="h-1 w-3/4 rounded bg-slate-200" />
             </div>
-            <div className="mt-3 h-7 rounded border border-slate-200 bg-slate-50" />
+            <div className="mt-auto h-7 rounded border border-slate-200 bg-slate-50" />
             <div className="mt-2 space-y-1">
               <div className="h-1 w-full rounded bg-slate-200" />
               <div className="h-1 w-4/5 rounded bg-slate-200" />
@@ -324,7 +328,10 @@ export function DocumentGridCard({
               size="icon"
               variant="destructive"
               className="h-6 w-6 rounded-md shadow"
-              onClick={() => onDelete(doc.id)}
+              onClick={(e) => {
+                e.stopPropagation()
+                onDelete(doc.id)
+              }}
               disabled={deleting}
               aria-label="Hapus Dokumen"
             >
@@ -545,7 +552,7 @@ export function GridSkeleton() {
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
       {Array.from({ length: 10 }).map((_, i) => (
         <Card key={i} className="overflow-hidden animate-pulse">
-          <div className="h-40 bg-muted" />
+          <div className="aspect-[3/4] w-full bg-muted" />
           <div className="p-3 space-y-2">
             <div className="h-3.5 bg-muted rounded w-full" />
             <div className="h-3 bg-muted rounded w-2/3" />

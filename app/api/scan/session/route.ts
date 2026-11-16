@@ -109,5 +109,13 @@ export async function GET(req: NextRequest) {
   }
 
   const data = await serviceRes.json()
-  return NextResponse.json({ success: true, status: data.status })
+  return NextResponse.json({
+    success: true,
+    status: data.status,
+    imageB64: data.image_b64,
+    corners: data.corners,
+    isDetected: data.is_detected,
+    width: data.width,
+    height: data.height,
+  })
 }

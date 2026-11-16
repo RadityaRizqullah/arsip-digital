@@ -22,9 +22,10 @@ interface HeaderProps {
   title: string
   description: string
   actions?: ReactNode
+  badgeText?: string
 }
 
-export function Header({ title, description, actions }: HeaderProps) {
+export function Header({ title, description, actions, badgeText }: HeaderProps) {
   const router = useRouter()
   const [searchQuery, setSearchQuery] = useState("")
 
@@ -38,7 +39,7 @@ export function Header({ title, description, actions }: HeaderProps) {
   }
 
   return (
-    <header className="space-y-3 md:space-y-4 animate-slide-in-up">
+    <header className="space-y-3 md:space-y-4 mb-5">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 flex-1">
           <MobileNav />
@@ -49,7 +50,7 @@ export function Header({ title, description, actions }: HeaderProps) {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari arsip, no surat, NIK, nama..."
-              className="pl-9 pr-14 h-9 text-sm bg-card border-border transition-all duration-300 focus:shadow-lg focus:shadow-primary/10 rounded-xl"
+              className="pl-9 pr-14 h-9 text-xs sm:text-sm bg-card border-border transition-all duration-300 focus:shadow-lg focus:shadow-primary/10 rounded-xl"
             />
             <button
               type="submit"
@@ -61,7 +62,7 @@ export function Header({ title, description, actions }: HeaderProps) {
           </form>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 sm:gap-3">
           {/* Quick AI Search Button */}
           <Button
             variant="outline"
@@ -81,19 +82,19 @@ export function Header({ title, description, actions }: HeaderProps) {
               <Button
                 variant="ghost"
                 size="icon"
-                className="relative hover:bg-secondary transition-all duration-300 rounded-xl h-9 w-9"
+                className="relative hover:bg-secondary transition-all duration-300 rounded-xl h-9 w-9 border border-border/60"
               >
                 <Bell className="w-4 h-4" />
                 <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-emerald-500 rounded-full ring-2 ring-card animate-pulse" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-80 p-2 rounded-2xl shadow-xl">
+            <DropdownMenuContent align="end" className="w-80 p-2 rounded-xl shadow-lg border-border">
               <DropdownMenuLabel className="font-semibold text-xs text-muted-foreground px-2 py-1.5 uppercase">
                 Notifikasi Arsip
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <div className="space-y-1">
-                <DropdownMenuItem className="p-2.5 rounded-xl cursor-pointer hover:bg-secondary flex gap-3">
+                <DropdownMenuItem className="p-2.5 rounded-lg cursor-pointer hover:bg-secondary flex gap-3">
                   <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
                     <CheckCircle2 className="w-4 h-4" />
                   </div>
@@ -103,7 +104,7 @@ export function Header({ title, description, actions }: HeaderProps) {
                     <span className="text-[10px] text-muted-foreground">10 menit yang lalu</span>
                   </div>
                 </DropdownMenuItem>
-                <DropdownMenuItem className="p-2.5 rounded-xl cursor-pointer hover:bg-secondary flex gap-3">
+                <DropdownMenuItem className="p-2.5 rounded-lg cursor-pointer hover:bg-secondary flex gap-3">
                   <div className="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-600 flex items-center justify-center shrink-0">
                     <FileText className="w-4 h-4" />
                   </div>
@@ -138,12 +139,27 @@ export function Header({ title, description, actions }: HeaderProps) {
       </div>
 
       {/* Page Title & Actions Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1 border-b border-border/40 pb-3">
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-foreground tracking-tight">{title}</h1>
-          <p className="text-xs md:text-sm text-muted-foreground mt-0.5">{description}</p>
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+              {title}
+            </h1>
+            {badgeText && (
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-primary/10 text-primary border border-primary/20">
+                {badgeText}
+              </span>
+            )}
+          </div>
+          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5 max-w-2xl">
+            {description}
+          </p>
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        {actions && (
+          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0">
+            {actions}
+          </div>
+        )}
       </div>
     </header>
   )

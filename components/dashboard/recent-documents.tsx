@@ -25,11 +25,12 @@ interface RecentDocumentsProps {
 
 function getStatusBadge(status: string) {
   switch (status) {
+    case "active":
     case "archived":
       return (
         <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 text-[11px] gap-1 font-medium">
           <CheckCircle className="w-3 h-3" />
-          Terarsip
+          {status === "active" ? "Aktif" : "Terarsip"}
         </Badge>
       )
     case "needs_review":
@@ -47,7 +48,11 @@ function getStatusBadge(status: string) {
         </Badge>
       )
     default:
-      return null
+      return (
+        <Badge variant="outline" className="text-[11px] font-medium capitalize">
+          {status || "Aktif"}
+        </Badge>
+      )
   }
 }
 

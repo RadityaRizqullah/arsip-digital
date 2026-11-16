@@ -39,14 +39,14 @@ export async function POST(req: NextRequest) {
     return apiError(err)
   }
 
-  let body: { sessionId?: string; enhance?: boolean }
+  let body: { sessionId?: string; enhance?: boolean; corners?: number[][] }
   try {
     body = await req.json()
   } catch {
     return NextResponse.json({ success: false, error: "Invalid JSON body" }, { status: 400 })
   }
 
-  const { sessionId, enhance = true } = body
+  const { sessionId, enhance = false, corners } = body
   if (!sessionId) {
     return NextResponse.json({ success: false, error: "sessionId is required" }, { status: 400 })
   }
@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
     serviceRes = await fetch(`${OCR_SERVICE_URL}/scan/process/${sessionId}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ enhance }),
+      body: JSON.stringify({ enhance, corners }),
     })
   } catch {
     return NextResponse.json(

@@ -6,6 +6,20 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  async redirects() {
+    return [
+      {
+        source: "/admin/document",
+        destination: "/admin/documents",
+        permanent: false,
+      },
+      {
+        source: "/admin/my-documents",
+        destination: "/my-documents",
+        permanent: false,
+      },
+    ]
+  },
   async rewrites() {
     return [
       {

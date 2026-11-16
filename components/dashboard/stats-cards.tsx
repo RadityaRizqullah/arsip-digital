@@ -1,124 +1,124 @@
 "use client"
 
-import { FileText, CheckCircle2, Clock, FolderKanban, TrendingUp, ArrowUpRight } from "lucide-react"
 import { Card } from "@/components/ui/card"
-import { useState } from "react"
+import { Skeleton } from "@/components/ui/skeleton"
+import { ArrowUpRight, type LucideIcon } from "lucide-react"
 import Link from "next/link"
+import { cn } from "@/lib/utils"
 
-const stats = [
-  {
-    title: "Total Arsip Digital",
-    value: "1.420",
-    description: "Dokumen tersimpan aman",
-    growth: "+14.2% bln ini",
-    icon: FileText,
-    href: "/documents",
-    bgColor: "bg-primary",
-    textColor: "text-primary-foreground",
-    accentColor: "bg-white/20 text-primary-foreground",
-    delay: "0ms",
-  },
-  {
-    title: "Dokumen Terverifikasi",
-    value: "1.385",
-    description: "Telah divalidasi & bernomor",
-    growth: "97.5% Terarsip",
-    icon: CheckCircle2,
-    href: "/documents",
-    bgColor: "bg-card",
-    textColor: "text-foreground",
-    accentColor: "bg-emerald-500/10 text-emerald-600",
-    delay: "100ms",
-  },
-  {
-    title: "Perlu Review OCR",
-    value: "27",
-    description: "Menunggu verifikasi metadata",
-    growth: "Perlu Tindakan",
-    icon: Clock,
-    href: "/my-documents",
-    bgColor: "bg-card",
-    textColor: "text-foreground",
-    accentColor: "bg-amber-500/10 text-amber-600",
-    delay: "200ms",
-  },
-  {
-    title: "Kategori Layanan",
-    value: "6",
-    description: "Jenis arsip persuratan",
-    growth: "Terstruktur",
-    icon: FolderKanban,
-    href: "/documents",
-    bgColor: "bg-card",
-    textColor: "text-foreground",
-    accentColor: "bg-blue-500/10 text-blue-600",
-    delay: "300ms",
-  },
-]
+export interface StatItem {
+  title: string
+  value: number | string
+  description: string
+  badgeText?: string
+  badgeVariant?: "default" | "success" | "warning" | "destructive" | "primary"
+  icon: LucideIcon
+  href: string
+  isPrimary?: boolean
+}
 
-export function StatsCards() {
-  const [hoveredCard, setHoveredCard] = useState<number | null>(null)
+export interface StatsCardsProps {
+  items: StatItem[]
+  loading?: boolean
+}
+
+function getBadgeClasses(variant?: StatItem["badgeVariant"], isPrimary?: boolean) {
+  if (isPrimary) {
+    return "bg-white/20 text-primary-foreground border-white/20"
+  }
+  switch (variant) {
+    case "success":
+      return "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+    case "warning":
+      return "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
+    case "destructive":
+      return "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20"
+    case "primary":
+      return "bg-primary/10 text-primary border-primary/20"
+    default:
+      return "bg-muted text-muted-foreground border-border"
+  }
+}
+
+export function StatsCards({ items, loading }: StatsCardsProps) {
+  // ponytail: fixed 4-metric KPI grid. Upgrade to configurable widget dashboard when user role customizer added.
+  if (loading) {
+    return (
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+        {[1, 2, 3, 4].map((i) => (
+          <Skeleton key={i} className="h-28 w-full rounded-2xl" />
+        ))}
+      </div>
+    )
+  }
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-      {stats.map((stat, index) => {
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+      {items.map((stat) => {
         const Icon = stat.icon
-        const isPrimary = stat.bgColor === "bg-primary"
+        const isPrimary = stat.isPrimary
 
         return (
-          <Link key={stat.title} href={stat.href}>
+          <Link key={stat.title} href={stat.href} className="block group">
             <Card
-              onMouseEnter={() => setHoveredCard(index)}
-              onMouseLeave={() => setHoveredCard(null)}
-              style={{ animationDelay: stat.delay }}
-              className={`${stat.bgColor} ${stat.textColor} p-4.5 rounded-2xl transition-all duration-300 ease-out animate-slide-in-up cursor-pointer border border-border/70 ${
-                hoveredCard === index
-                  ? "scale-[1.02] shadow-xl ring-2 ring-primary/20"
-                  : "shadow-sm hover:shadow-md"
-              }`}
+              className={cn(
+                "p-4 sm:p-5 rounded-2xl border transition-all duration-300 relative overflow-hidden flex flex-col justify-between h-full shadow-xs hover:shadow-md",
+                isPrimary
+                  ? "bg-primary text-primary-foreground border-primary/20"
+                  : "bg-card text-card-foreground border-border/80 hover:border-primary/40",
+              )}
             >
-              <div className="flex items-start justify-between mb-3">
-                <div className="space-y-0.5">
-                  <h3
-                    className={`text-xs font-semibold ${
-                      isPrimary ? "text-primary-foreground/80" : "text-muted-foreground"
-                    }`}
+              <div>
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <span
+                    className={cn(
+                      "text-xs font-medium line-clamp-1",
+                      isPrimary ? "text-primary-foreground/80" : "text-muted-foreground",
+                    )}
                   >
                     {stat.title}
-                  </h3>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl lg:text-3xl font-bold tracking-tight">
-                      {stat.value}
-                    </span>
+                  </span>
+                  <div
+                    className={cn(
+                      "w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110",
+                      isPrimary
+                        ? "bg-white/20 text-primary-foreground"
+                        : "bg-primary/10 text-primary",
+                    )}
+                  >
+                    <Icon className="w-4 h-4" />
                   </div>
                 </div>
 
-                <div
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center transition-transform duration-300 ${
-                    hoveredCard === index ? "scale-110 rotate-6" : ""
-                  } ${stat.accentColor}`}
-                >
-                  <Icon className="w-5 h-5" />
+                <div className="flex items-baseline gap-2">
+                  <p className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                    {typeof stat.value === "number"
+                      ? stat.value.toLocaleString("id-ID")
+                      : stat.value}
+                  </p>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-xs pt-2 border-t border-border/40">
+              <div className="mt-3 pt-2.5 border-t flex items-center justify-between text-[11px] gap-2 border-inherit/20">
                 <span
-                  className={`text-[11px] font-medium truncate ${
-                    isPrimary ? "text-primary-foreground/90" : "text-muted-foreground"
-                  }`}
+                  className={cn(
+                    "truncate",
+                    isPrimary ? "text-primary-foreground/75" : "text-muted-foreground",
+                  )}
                 >
                   {stat.description}
                 </span>
-                <span
-                  className={`inline-flex items-center text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
-                    isPrimary
-                      ? "bg-white/20 text-white"
-                      : "bg-muted text-foreground"
-                  }`}
-                >
-                  {stat.growth}
-                </span>
+
+                {stat.badgeText && (
+                  <span
+                    className={cn(
+                      "px-1.5 py-0.5 rounded-md font-semibold text-[10px] shrink-0 border",
+                      getBadgeClasses(stat.badgeVariant, isPrimary),
+                    )}
+                  >
+                    {stat.badgeText}
+                  </span>
+                )}
               </div>
             </Card>
           </Link>

@@ -43,12 +43,92 @@ function getConfig() {
   return { apiKey, baseUrl, model, siteUrl }
 }
 
+export function parseLLMResponse(rawText: string): string {
+  const trimmed = rawText.trim()
+  if (!trimmed) {
+    throw new Error("LLM returned an empty response")
+  }
+
+  // 1. Standard non-streaming JSON
+  if (trimmed.startsWith("{")) {
+    try {
+      const data = JSON.parse(trimmed)
+      const choice = data.choices?.[0]
+      if (choice) {
+        const content =
+          choice.message?.content ??
+          choice.message?.reasoning ??
+          choice.text ??
+          ""
+        if (content) return content
+      }
+    } catch {
+      // Fall through to SSE parser if JSON parsing failed
+    }
+  }
+
+  // 2. Server-Sent Events (SSE) stream (data: {...})
+  let contentAccumulator = ""
+  let reasoningAccumulator = ""
+  let isSSE = false
+
+  const lines = trimmed.split(/\r?\n/)
+  for (const line of lines) {
+    const trimmedLine = line.trim()
+    if (!trimmedLine.startsWith("data:")) continue
+
+    isSSE = true
+    const dataStr = trimmedLine.slice(5).trim()
+    if (!dataStr || dataStr === "[DONE]") continue
+
+    try {
+      const chunk = JSON.parse(dataStr)
+      const choice = chunk.choices?.[0]
+      if (!choice) continue
+
+      const delta = choice.delta ?? choice.message
+      if (delta) {
+        if (typeof delta.content === "string") {
+          contentAccumulator += delta.content
+        }
+        if (typeof delta.reasoning === "string") {
+          reasoningAccumulator += delta.reasoning
+        }
+      } else if (typeof choice.text === "string") {
+        contentAccumulator += choice.text
+      }
+    } catch {
+      // Ignore keep-alive comments or unparseable chunks
+    }
+  }
+
+  if (isSSE) {
+    const finalContent = contentAccumulator || reasoningAccumulator
+    if (finalContent) return finalContent
+  }
+
+  // 3. Fallback: JSON embedded in text
+  const match = trimmed.match(/\{[\s\S]*"choices"[\s\S]*\}/)
+  if (match) {
+    try {
+      const data = JSON.parse(match[0])
+      const msg = data.choices?.[0]?.message
+      const content = msg?.content ?? msg?.reasoning
+      if (content) return content
+    } catch {}
+  }
+
+  throw new Error("Invalid LLM response structure: unable to extract text content")
+}
+
 export async function callLLM(
   systemPrompt: string,
   userPrompt: string
 ): Promise<string> {
   const { apiKey, baseUrl, model, siteUrl } = getConfig()
 
+  // ponytail: stream=false sent in request, but parseLLMResponse decodes SSE if model streams anyway.
+  // Upgrade path: switch to ReadableStream reader if real-time UI streaming is required.
   const response = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: {
@@ -65,6 +145,7 @@ export async function callLLM(
       temperature: 0.2,
       // Generous budget so reasoning models still emit content after thinking.
       max_tokens: 4096,
+      stream: false,
       // Suppress reasoning tokens in the response (OpenRouter-specific hint).
       include_reasoning: false,
     }),
@@ -75,26 +156,8 @@ export async function callLLM(
     throw new Error(`LLM API error ${response.status}: ${error}`)
   }
 
-  const data = await response.json()
-
-  if (!data.choices || !data.choices[0] || !data.choices[0].message) {
-    throw new Error("Invalid LLM response structure")
-  }
-
-  const message = data.choices[0].message
-
-  // Reasoning models sometimes return content = null when they exhaust the
-  // token budget on thinking. Fall back to the reasoning field.
-  const content: string =
-    message.content ??
-    message.reasoning ??
-    ""
-
-  if (!content) {
-    throw new Error("LLM returned an empty response — token budget may be too low")
-  }
-
-  return content
+  const rawText = await response.text()
+  return parseLLMResponse(rawText)
 }
 
 // Category and Lokasi Simpan are intentionally excluded from AI suggestions:
@@ -142,7 +205,14 @@ Balas HANYA dengan JSON berikut (tanpa markdown, tanpa penjelasan):
     throw new Error("LLM did not return valid JSON metadata")
   }
 
-  const parsed = JSON.parse(jsonMatch[0])
+  let parsed: Record<string, unknown>
+  try {
+    parsed = JSON.parse(jsonMatch[0])
+  } catch {
+    // Strip trailing commas before closing braces/brackets if emitted
+    const sanitized = jsonMatch[0].replace(/,\s*([}\]])/g, "$1")
+    parsed = JSON.parse(sanitized)
+  }
 
   // Normalise: empty strings are treated as null (AI sometimes returns "" instead of null)
   const nullify = (v: unknown): string | null =>

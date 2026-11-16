@@ -40,7 +40,82 @@ logger = logging.getLogger(__name__)
 # Public API
 # ---------------------------------------------------------------------------
 
-def process_scan(image_bytes: bytes, enhance: bool = True) -> bytes:
+def normalize_image(image_bytes: bytes) -> tuple["np.ndarray", bytes]:
+    """
+    Decodes image bytes, fixes EXIF orientation, and returns:
+    (bgr_numpy_array, normalized_jpeg_bytes)
+    """
+    import cv2
+    from PIL import Image, ImageOps
+
+    # ponytail: decode via PIL for EXIF transpose, convert to BGR for OpenCV.
+    # Upgrade path: pass EXIF metadata directly through libjpeg-turbo if high throughput required.
+    with Image.open(io.BytesIO(image_bytes)) as pil_img:
+        pil_img = ImageOps.exif_transpose(pil_img)
+        if pil_img.mode != "RGB":
+            pil_img = pil_img.convert("RGB")
+        rgb_arr = np.array(pil_img)
+        bgr_arr = cv2.cvtColor(rgb_arr, cv2.COLOR_RGB2BGR)
+
+        buf = io.BytesIO()
+        pil_img.save(buf, format="JPEG", quality=90)
+        normalized_bytes = buf.getvalue()
+
+    return bgr_arr, normalized_bytes
+
+
+def detect_document_corners(img: "np.ndarray") -> tuple[list[list[float]], bool]:
+    """
+    Detect document corners in image.
+    Returns:
+        (corners, is_detected)
+        corners: list of 4 [x, y] points: [top-left, top-right, bottom-right, bottom-left].
+        If no reliable document detected, returns full image corners:
+        [[0, 0], [w, 0], [w, h], [0, h]], and is_detected = False.
+    """
+    contour = _detect_document_contour(img)
+    if contour is not None:
+        return [[float(p[0]), float(p[1])] for p in contour], True
+
+    h, w = img.shape[:2]
+    fallback = [
+        [0.0, 0.0],
+        [float(w), 0.0],
+        [float(w), float(h)],
+        [0.0, float(h)],
+    ]
+    return fallback, False
+
+
+def warp_document_bytes(
+    image_bytes: bytes,
+    corners: Optional[list[list[float]]] = None,
+) -> bytes:
+    """
+    Warps full-resolution image using corner points and returns clean color PNG bytes.
+    If corners is None or invalid, auto-detects corners.
+    """
+    import cv2
+
+    img, _ = normalize_image(image_bytes)
+    h, w = img.shape[:2]
+
+    if not corners or len(corners) != 4:
+        detected_corners, _ = detect_document_corners(img)
+        pts = np.array(detected_corners, dtype=np.float32)
+    else:
+        pts = np.array(corners, dtype=np.float32)
+        pts = _order_points(pts)
+
+    warped = _four_point_transform(img, pts)
+
+    success, encoded = cv2.imencode(".png", warped)
+    if not success:
+        raise RuntimeError("Failed to encode processed image to PNG")
+    return encoded.tobytes()
+
+
+def process_scan(image_bytes: bytes, enhance: bool = False) -> bytes:
     """
     Detect, crop, deskew and optionally enhance a document in *image_bytes*.
 
@@ -50,7 +125,7 @@ def process_scan(image_bytes: bytes, enhance: bool = True) -> bytes:
         Raw bytes of the input image (JPEG, PNG, …).
     enhance : bool
         Whether to apply sharpening / adaptive-threshold enhancement after
-        perspective correction (default: True).
+        perspective correction (default: False for clean color preservation).
 
     Returns
     -------
@@ -65,21 +140,11 @@ def process_scan(image_bytes: bytes, enhance: bool = True) -> bytes:
             "Run:  pip install opencv-python-headless numpy Pillow"
         )
 
-    # Decode
-    arr = np.frombuffer(image_bytes, dtype=np.uint8)
-    img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
-    if img is None:
-        raise ValueError("Could not decode image — unsupported format or corrupted bytes")
+    img, _ = normalize_image(image_bytes)
 
     # Detect document contour
-    contour = _detect_document_contour(img)
-
-    if contour is not None:
-        logger.info("Document contour detected — applying perspective warp")
-        warped = _four_point_transform(img, contour)
-    else:
-        logger.info("No clear contour found — using original image")
-        warped = img.copy()
+    corners, _ = detect_document_corners(img)
+    warped = _four_point_transform(img, np.array(corners, dtype=np.float32))
 
     if enhance:
         warped = _enhance(warped)

@@ -466,15 +466,6 @@ export function UploadWorkflow() {
     } catch {}
     setActiveJobId(jobId)
 
-    // Set OCR results from scan
-    setOcrText(result.extractedText)
-    setOcrEngine(result.ocrEngine)
-    setOcrError(null)
-    setOcrProgress(100)
-    setMetadata({ ...EMPTY_METADATA })
-    setSavedDocId(null)
-    setSaveError(null)
-
     // Fetch the job to get file info
     fetch(`/api/upload-jobs/${jobId}`)
       .then(r => r.json())
@@ -494,12 +485,43 @@ export function UploadWorkflow() {
           ...(fileStorageUrl ? { previewUrl: fileStorageUrl } : {}),
         })
 
-        // Jump to step 3 (AI suggest) or step 4 if AI disabled
-        if (aiSuggestEnabledRef.current && result.extractedText?.trim()) {
-          setCurrentStep(3)
-          pendingScanAiRef.current = result.extractedText
+        if (result.extractedText) {
+          // Pre-extracted OCR result (legacy flow)
+          setOcrText(result.extractedText)
+          setOcrEngine(result.ocrEngine || "paddleocr")
+          setOcrError(null)
+          setOcrProgress(100)
+          setMetadata({ ...EMPTY_METADATA })
+          setSavedDocId(null)
+          setSaveError(null)
+
+          // Jump to step 3 (AI suggest) or step 4 if AI disabled
+          if (aiSuggestEnabledRef.current && result.extractedText?.trim()) {
+            setCurrentStep(3)
+            pendingScanAiRef.current = result.extractedText
+          } else {
+            setCurrentStep(4)
+          }
         } else {
-          setCurrentStep(4)
+          // Decoupled flow: Trigger background OCR on the saved clean cropped image
+          setCurrentStep(2)
+          setOcrProgress(10)
+          setAiError(null)
+          setOcrError(null)
+          setOcrEngine(null)
+
+          fetch(`/api/upload-jobs/${jobId}/process`, { method: "POST" })
+            .then(pr => pr.json())
+            .then(pd => {
+              if (!pd.success) {
+                setOcrError(pd.error ?? "Gagal memulai pemrosesan dokumen")
+              }
+              startPolling(jobId)
+            })
+            .catch(err => {
+              setOcrError(err instanceof Error ? err.message : String(err))
+              startPolling(jobId)
+            })
         }
       })
       .catch(() => {

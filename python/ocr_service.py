@@ -10,8 +10,9 @@ Endpoints:
 
   --- Camera Scan Session endpoints ---
   POST /scan/session         Create a scan session → returns {session_id, upload_url}
-  GET  /scan/session/<id>    Poll session status   → returns {status, image_bytes_b64?}
+  GET  /scan/session/<id>    Poll session status   → returns {status, image_b64, corners, width, height}
   POST /scan/upload/<id>     Phone uploads image   → multipart/form-data field "file"
+  POST /scan/crop/<id>       Crop & straighten     → returns {cropped_image_b64}
   POST /scan/process/<id>    Crop + OCR the image  → same shape as /extract
 
 Supported file types:
@@ -279,6 +280,10 @@ class OCRHandler(BaseHTTPRequestHandler):
             if sess["status"] == "captured" and sess["image_bytes"]:
                 payload["image_b64"] = base64.b64encode(sess["image_bytes"]).decode()
                 payload["filename"] = sess["filename"]
+                payload["corners"] = sess.get("corners", [])
+                payload["is_detected"] = sess.get("is_detected", False)
+                payload["width"] = sess.get("width", 0)
+                payload["height"] = sess.get("height", 0)
             self.send_json(200, payload)
 
         elif self.path.startswith("/scan/capture/"):
@@ -373,14 +378,71 @@ class OCRHandler(BaseHTTPRequestHandler):
                 self.send_json(400, {"error": "Empty file"})
                 return
 
+            # Normalize EXIF orientation and auto-detect corners
+            try:
+                from scan_processor import normalize_image, detect_document_corners
+                bgr_img, normalized_bytes = normalize_image(file_bytes)
+                corners, is_detected = detect_document_corners(bgr_img)
+                h, w = bgr_img.shape[:2]
+            except Exception as e:
+                logger.warning(f"Scan detection fallback ({e}); using raw image")
+                normalized_bytes = file_bytes
+                corners = []
+                is_detected = False
+                h, w = 0, 0
+
             with _scan_lock:
-                _scan_sessions[session_id]["image_bytes"] = file_bytes
+                _scan_sessions[session_id]["image_bytes"] = normalized_bytes
                 _scan_sessions[session_id]["filename"] = filename
                 _scan_sessions[session_id]["status"] = "captured"
+                _scan_sessions[session_id]["corners"] = corners
+                _scan_sessions[session_id]["is_detected"] = is_detected
+                _scan_sessions[session_id]["width"] = w
+                _scan_sessions[session_id]["height"] = h
 
-            logger.info(f"Scan session {session_id}: image received ({len(file_bytes):,} bytes)")
+            logger.info(f"Scan session {session_id}: image received ({len(normalized_bytes):,} bytes, detected={is_detected})")
             # Return a friendly page for the phone browser
             self.send_html(200, _build_success_page())
+            return
+
+        # ── /scan/crop/<id>  (crop/warp only, returns clean image) ─────────
+        if self.path.startswith("/scan/crop/"):
+            session_id = self.path[len("/scan/crop/"):]
+            sess = _get_scan_session(session_id)
+            if sess is None:
+                self.send_json(404, {"error": "Session not found or expired"})
+                return
+            if sess["status"] != "captured":
+                self.send_json(409, {
+                    "error": "Image not yet captured",
+                    "status": sess["status"],
+                })
+                return
+
+            raw_bytes: bytes = sess["image_bytes"]
+            filename: str = sess["filename"] or "scan.jpg"
+
+            corners = None
+            if body:
+                try:
+                    data = json.loads(body)
+                    corners = data.get("corners")
+                except Exception:
+                    pass
+
+            try:
+                from scan_processor import warp_document_bytes
+                cropped_bytes = warp_document_bytes(raw_bytes, corners)
+            except Exception as e:
+                logger.warning(f"warp_document_bytes failed ({e}); using raw bytes")
+                cropped_bytes = raw_bytes
+
+            self.send_json(200, {
+                "success": True,
+                "session_id": session_id,
+                "filename": filename,
+                "cropped_image_b64": base64.b64encode(cropped_bytes).decode(),
+            })
             return
 
         # ── /scan/process/<id>  (crop + OCR → same as /extract) ──────────
@@ -400,23 +462,32 @@ class OCRHandler(BaseHTTPRequestHandler):
             raw_bytes: bytes = sess["image_bytes"]
             filename: str = sess["filename"] or "scan.jpg"
 
-            # Parse optional body for settings (enhance=true/false)
-            enhance = True
+            # Parse optional body for settings
+            enhance = False
+            corners = None
             if body:
                 try:
                     opts = json.loads(body)
-                    enhance = bool(opts.get("enhance", True))
+                    enhance = bool(opts.get("enhance", False))
+                    corners = opts.get("corners")
                 except Exception:
                     pass
 
             # 1. Document crop / deskew
             try:
-                from scan_processor import process_scan  # noqa: PLC0415
-                processed_bytes = process_scan(raw_bytes, enhance=enhance)
-                logger.info(f"Scan session {session_id}: image processed by scan_processor")
-            except RuntimeError as e:
-                # OpenCV not installed — pass raw bytes straight to OCR
-                logger.warning(f"scan_processor unavailable ({e}); using raw image")
+                from scan_processor import warp_document_bytes
+                processed_bytes = warp_document_bytes(raw_bytes, corners)
+                if enhance:
+                    from scan_processor import _enhance, cv2
+                    arr = np.frombuffer(processed_bytes, dtype=np.uint8)
+                    decoded = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+                    if decoded is not None:
+                        enhanced = _enhance(decoded)
+                        _, enc = cv2.imencode(".png", enhanced)
+                        processed_bytes = enc.tobytes()
+                logger.info(f"Scan session {session_id}: image processed")
+            except Exception as e:
+                logger.warning(f"warp_document_bytes unavailable ({e}); using raw image")
                 processed_bytes = raw_bytes
 
             # 2. OCR (same pipeline as uploaded PNG/JPG)
