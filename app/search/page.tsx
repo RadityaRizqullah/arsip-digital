@@ -18,7 +18,7 @@ export default function SearchPage() {
         />
 
         <div className="mt-4 md:mt-5">
-          <Suspense fallback={<div className="space-y-4"><Skeleton className="h-48 w-full rounded-2xl" /><Skeleton className="h-32 w-full rounded-2xl" /></div>}>
+          <Suspense fallback={<div className="space-y-4"><Skeleton className="h-48 w-full rounded-md" /><Skeleton className="h-32 w-full rounded-md" /></div>}>
             <AiSearchContent />
           </Suspense>
         </div>

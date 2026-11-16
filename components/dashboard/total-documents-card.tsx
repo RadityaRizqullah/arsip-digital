@@ -12,20 +12,20 @@ interface TotalDocumentsCardProps {
 export function TotalDocumentsCard({ total, viewAllHref = "/documents" }: TotalDocumentsCardProps) {
   return (
     <Link href={viewAllHref} className="block group">
-      <Card className="p-5 rounded-2xl border border-border/80 shadow-sm hover:shadow-md transition-all duration-300 animate-slide-in-up bg-primary text-primary-foreground cursor-pointer">
+      <Card className="p-5 border border-border/80 shadow-2xs hover:border-primary/50 transition-colors bg-card text-card-foreground">
         <div className="flex items-start justify-between">
           <div>
-            <p className="text-xs font-medium text-primary-foreground/70 mb-1">Total Arsip Digital</p>
-            <p className="text-4xl font-extrabold tracking-tight">
+            <p className="text-xs font-medium text-muted-foreground mb-1">Total Arsip Digital</p>
+            <p className="text-3xl font-bold font-mono tracking-tight text-foreground">
               {total.toLocaleString("id-ID")}
             </p>
-            <p className="text-xs text-primary-foreground/60 mt-1">Dokumen tersimpan aman</p>
+            <p className="text-xs text-muted-foreground mt-1">Dokumen tersimpan aman</p>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center group-hover:scale-110 transition-transform">
-            <FileText className="w-5 h-5 text-primary-foreground" />
+          <div className="w-9 h-9 rounded-md bg-primary/10 flex items-center justify-center text-primary">
+            <FileText className="w-5 h-5" />
           </div>
         </div>
-        <p className="mt-4 text-[11px] text-primary-foreground/70 group-hover:text-primary-foreground transition-colors">
+        <p className="mt-4 text-[11px] text-muted-foreground group-hover:text-primary transition-colors">
           Klik untuk melihat semua dokumen →
         </p>
       </Card>

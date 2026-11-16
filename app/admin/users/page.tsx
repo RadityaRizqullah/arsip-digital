@@ -298,7 +298,7 @@ export default function AdminUsersPage() {
           actions={
             <Button
               onClick={handleOpenAdd}
-              className="h-9 text-xs sm:text-sm bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm rounded-xl gap-1.5"
+              className="h-9 text-xs sm:text-sm bg-primary text-primary-foreground hover:bg-primary/90 shadow-2xs gap-1.5"
             >
               <UserPlus className="w-4 h-4" />
               + Tambah Pegawai Baru
@@ -307,7 +307,7 @@ export default function AdminUsersPage() {
         />
 
         {/* Filter & Search Bar */}
-        <Card className="border border-border/80 shadow-xs bg-card mb-5">
+        <Card className="border border-border/80 shadow-2xs bg-card mb-5">
           <CardContent className="p-3 sm:p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -315,16 +315,16 @@ export default function AdminUsersPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cari berdasarkan nama, NIP, email dinas, atau seksi..."
-                className="pl-9 pr-4 h-9 bg-background border-border rounded-xl text-xs sm:text-sm"
+                className="pl-9 pr-4 h-9 bg-background border-border text-xs sm:text-sm"
               />
             </div>
 
             <div className="flex items-center gap-2">
               <Select value={roleFilter} onValueChange={setRoleFilter}>
-                <SelectTrigger className="h-9 text-xs rounded-xl bg-background border-border min-w-[160px]">
+                <SelectTrigger className="h-9 text-xs bg-background border-border min-w-[160px]">
                   <SelectValue placeholder="Semua Peran / Role" />
                 </SelectTrigger>
-                <SelectContent className="rounded-xl">
+                <SelectContent>
                   <SelectItem value="all">Semua Peran</SelectItem>
                   <SelectItem value="admin">Admin</SelectItem>
                   <SelectItem value="asn">ASN</SelectItem>
@@ -332,10 +332,10 @@ export default function AdminUsersPage() {
               </Select>
 
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="h-9 text-xs rounded-xl bg-background border-border w-[130px]">
+                <SelectTrigger className="h-9 text-xs bg-background border-border w-[130px]">
                   <SelectValue placeholder="Status" />
                 </SelectTrigger>
-                <SelectContent className="rounded-xl">
+                <SelectContent>
                   <SelectItem value="all">Semua Status</SelectItem>
                   <SelectItem value="active">Aktif ({users.filter((u) => u.active).length})</SelectItem>
                   <SelectItem value="inactive">Nonaktif ({users.filter((u) => !u.active).length})</SelectItem>
@@ -346,7 +346,7 @@ export default function AdminUsersPage() {
         </Card>
 
         {/* Users Table */}
-        <Card className="border border-border/80 shadow-xs bg-card">
+        <Card className="border border-border/80 shadow-2xs bg-card">
           <CardContent className="p-0">
             {isLoading ? (
               <div className="p-8 text-center text-xs text-muted-foreground">Memuat data...</div>
@@ -423,7 +423,7 @@ export default function AdminUsersPage() {
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="w-7 h-7 hover:bg-secondary rounded-lg"
+                              className="w-7 h-7 hover:bg-secondary rounded-md"
                               title="Reset Kata Sandi"
                               onClick={() => {
                                 setResetPassUser(user)
@@ -435,7 +435,7 @@ export default function AdminUsersPage() {
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="w-7 h-7 hover:bg-primary/10 rounded-lg text-primary"
+                              className="w-7 h-7 hover:bg-primary/10 rounded-md text-primary"
                               title="Edit Data Pegawai"
                               onClick={() => handleOpenEdit(user)}
                             >
@@ -462,9 +462,9 @@ export default function AdminUsersPage() {
             }
           }}
         >
-          <DialogContent className="sm:max-w-lg rounded-2xl">
+          <DialogContent className="sm:max-w-lg">
             <DialogHeader>
-              <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <DialogTitle className="text-base font-semibold flex items-center gap-2">
                 <Users className="w-4 h-4 text-primary" />
                 {editingUser ? "Edit Profil & Peran Pegawai" : "Tambah Akun Pegawai Baru"}
               </DialogTitle>
@@ -482,7 +482,7 @@ export default function AdminUsersPage() {
                     placeholder="Contoh: Siti Rahmawati, A.Md"
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    className="text-xs h-9 rounded-xl"
+                    className="text-xs h-9"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -491,7 +491,7 @@ export default function AdminUsersPage() {
                     placeholder="1992..."
                     value={formData.nip}
                     onChange={(e) => setFormData({ ...formData, nip: e.target.value })}
-                    className="text-xs h-9 rounded-xl font-mono"
+                    className="text-xs h-9 font-mono"
                   />
                 </div>
               </div>
@@ -504,7 +504,7 @@ export default function AdminUsersPage() {
                     placeholder="Contoh: siti.rahmawati"
                     value={formData.identifier}
                     onChange={(e) => setFormData({ ...formData, identifier: e.target.value })}
-                    className="text-xs h-9 rounded-xl"
+                    className="text-xs h-9"
                   />
                 </div>
                 {!editingUser && (
@@ -516,7 +516,7 @@ export default function AdminUsersPage() {
                       placeholder="Minimal 8 karakter"
                       value={formData.password}
                       onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                      className="text-xs h-9 rounded-xl"
+                      className="text-xs h-9"
                     />
                   </div>
                 )}
@@ -530,7 +530,7 @@ export default function AdminUsersPage() {
                     placeholder="nama@durentiga.kelurahan.id"
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    className="text-xs h-9 rounded-xl"
+                    className="text-xs h-9"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -539,7 +539,7 @@ export default function AdminUsersPage() {
                     placeholder="0812-..."
                     value={formData.phone}
                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    className="text-xs h-9 rounded-xl"
+                    className="text-xs h-9"
                   />
                 </div>
               </div>
@@ -551,10 +551,10 @@ export default function AdminUsersPage() {
                     value={formData.role}
                     onValueChange={(val: "admin" | "asn") => setFormData({ ...formData, role: val })}
                   >
-                    <SelectTrigger className="h-9 text-xs rounded-xl">
+                    <SelectTrigger className="h-9 text-xs">
                       <SelectValue placeholder="Pilih Role" />
                     </SelectTrigger>
-                    <SelectContent className="rounded-xl">
+                    <SelectContent>
                       <SelectItem value="admin">Admin (Akses Penuh)</SelectItem>
                       <SelectItem value="asn">ASN (Aparatur Sipil Negara)</SelectItem>
                     </SelectContent>
@@ -567,12 +567,12 @@ export default function AdminUsersPage() {
                     placeholder="Contoh: Loket Pelayanan Terpadu"
                     value={formData.department}
                     onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                    className="text-xs h-9 rounded-xl"
+                    className="text-xs h-9"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-between p-3 rounded-xl bg-muted/40 border border-border">
+              <div className="flex items-center justify-between p-3 rounded-md bg-muted/40 border border-border">
                 <div>
                   <span className="text-xs font-semibold text-foreground block">Status Keaktifan Akun</span>
                   <span className="text-[11px] text-muted-foreground">
@@ -594,11 +594,11 @@ export default function AdminUsersPage() {
                     setIsAddOpen(false)
                     setEditingUser(null)
                   }}
-                  className="rounded-xl text-xs"
+                  className="text-xs"
                 >
                   Batal
                 </Button>
-                <Button type="submit" size="sm" className="bg-primary text-primary-foreground rounded-xl text-xs gap-1.5">
+                <Button type="submit" size="sm" className="bg-primary text-primary-foreground text-xs gap-1.5">
                   <Save className="w-3.5 h-3.5" />
                   {editingUser ? "Simpan Perubahan Akun" : "Daftarkan Pegawai"}
                 </Button>
@@ -609,9 +609,9 @@ export default function AdminUsersPage() {
 
         {/* Modal: Reset Password */}
         <Dialog open={!!resetPassUser} onOpenChange={(open) => !open && setResetPassUser(null)}>
-          <DialogContent className="sm:max-w-md rounded-2xl">
+          <DialogContent className="sm:max-w-md">
             <DialogHeader>
-              <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <DialogTitle className="text-base font-semibold flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-primary" />
                 Reset Kata Sandi Pegawai
               </DialogTitle>
@@ -622,8 +622,8 @@ export default function AdminUsersPage() {
 
             {resetPassUser && (
               <form onSubmit={handleConfirmResetPassword} className="space-y-3.5 pt-2 text-xs">
-                <div className="p-3 bg-muted/40 rounded-xl border border-border">
-                  <p className="font-bold text-foreground">{resetPassUser.name}</p>
+                <div className="p-3 bg-muted/40 rounded-md border border-border">
+                  <p className="font-semibold text-foreground">{resetPassUser.name}</p>
                   <p className="text-[11px] text-muted-foreground font-mono">
                     NIP: {resetPassUser.nip} • {resetPassUser.email}
                   </p>
@@ -635,7 +635,7 @@ export default function AdminUsersPage() {
                     required
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    className="text-xs h-9 rounded-xl font-mono"
+                    className="text-xs h-9 font-mono"
                   />
                   <span className="text-[10px] text-muted-foreground">
                     Pegawai akan diminta mengganti kata sandi saat login pertama kali.
@@ -648,11 +648,11 @@ export default function AdminUsersPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => setResetPassUser(null)}
-                    className="rounded-xl text-xs"
+                    className="text-xs"
                   >
                     Batal
                   </Button>
-                  <Button type="submit" size="sm" className="bg-primary text-primary-foreground rounded-xl text-xs gap-1.5">
+                  <Button type="submit" size="sm" className="bg-primary text-primary-foreground text-xs gap-1.5">
                     <KeyRound className="w-3.5 h-3.5" />
                     Reset & Kirim Notifikasi
                   </Button>

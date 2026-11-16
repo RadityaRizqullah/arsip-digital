@@ -64,15 +64,15 @@ export default function AdminSettingsPage() {
         />
 
         <div className="mt-4 md:mt-5 space-y-4 max-w-2xl">
-          <Card className="p-5 rounded-2xl border border-border/80 shadow-sm">
+          <Card className="p-5 border border-border/80 shadow-2xs">
             <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-4">
               Upload Wizard
             </p>
 
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                  <Sparkles className="w-5 h-5" />
+                <div className="w-9 h-9 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                  <Sparkles className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
                   <Label

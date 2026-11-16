@@ -26,7 +26,7 @@ import { DeleteDocumentDialog } from "@/components/documents/delete-document-dia
 
 function MyListSkeleton() {
   return (
-    <div className="rounded-xl border border-border overflow-hidden bg-card">
+    <div className="rounded-md border border-border overflow-hidden bg-card">
       <table className="w-full border-collapse">
         <thead>
           <tr className="bg-muted/50 border-b border-border">
@@ -136,29 +136,29 @@ export function MyDocumentsContent() {
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
             placeholder="Cari dokumen saya..."
-            className="pl-9 h-9 text-sm rounded-xl"
+            className="pl-9 h-9 text-sm rounded-md"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList>
-            <TabsTrigger value="all">Semua</TabsTrigger>
-            <TabsTrigger value="archived">Terarsip</TabsTrigger>
-            <TabsTrigger value="processing">Diproses</TabsTrigger>
-            <TabsTrigger value="needs_review">Perlu Review</TabsTrigger>
+          <TabsList className="h-8">
+            <TabsTrigger value="all" className="text-xs">Semua</TabsTrigger>
+            <TabsTrigger value="archived" className="text-xs">Terarsip</TabsTrigger>
+            <TabsTrigger value="processing" className="text-xs">Diproses</TabsTrigger>
+            <TabsTrigger value="needs_review" className="text-xs">Perlu Review</TabsTrigger>
           </TabsList>
         </Tabs>
       </Card>
 
       {/* ── Toolbar ─────────────────────────────────────────────────── */}
       <div className="flex items-center gap-2 flex-wrap">
-        <span className="text-sm text-muted-foreground flex-1">
+        <span className="text-xs text-muted-foreground flex-1 font-mono">
           {loading ? "Memuat…" : `${filteredDocuments.length} dokumen`}
         </span>
 
         <Select value={sortKey} onValueChange={(v) => setSortKey(v as SortKey)}>
-          <SelectTrigger className="h-8 text-xs rounded-lg w-auto gap-1">
+          <SelectTrigger className="h-8 text-xs rounded-md w-auto gap-1">
             <ArrowUpDown className="w-3.5 h-3.5 text-muted-foreground" />
             <SelectValue />
           </SelectTrigger>
@@ -170,11 +170,11 @@ export function MyDocumentsContent() {
         </Select>
 
         <Tabs value={view} onValueChange={(v) => setView(v as "list" | "grid")}>
-          <TabsList className="h-8 p-0.5">
-            <TabsTrigger value="list" className="h-7 px-2" aria-label="Tampilan Daftar">
+          <TabsList className="h-8 p-0.5 rounded-md">
+            <TabsTrigger value="list" className="h-7 px-2 rounded-sm" aria-label="Tampilan Daftar">
               <List className="w-3.5 h-3.5" />
             </TabsTrigger>
-            <TabsTrigger value="grid" className="h-7 px-2" aria-label="Tampilan Grid">
+            <TabsTrigger value="grid" className="h-7 px-2 rounded-sm" aria-label="Tampilan Grid">
               <LayoutGrid className="w-3.5 h-3.5" />
             </TabsTrigger>
           </TabsList>
@@ -183,9 +183,9 @@ export function MyDocumentsContent() {
 
       {/* ── Error ───────────────────────────────────────────────────── */}
       {error && (
-        <Card className="p-4 border-destructive/40 bg-destructive/5">
+        <Card className="p-4 border-destructive/40 bg-destructive/5 rounded-md">
           <p className="text-sm text-destructive">{error}</p>
-          <Button size="sm" variant="outline" onClick={() => void load()} className="mt-2 h-7 text-xs">
+          <Button size="sm" variant="outline" onClick={() => void load()} className="mt-2 h-7 text-xs rounded-md">
             Coba Lagi
           </Button>
         </Card>
@@ -195,9 +195,9 @@ export function MyDocumentsContent() {
       {loading ? (
         view === "grid" ? <GridSkeleton /> : <MyListSkeleton />
       ) : filteredDocuments.length === 0 ? (
-        <Card className="p-10 flex flex-col items-center justify-center text-center gap-3">
-          <div className="w-14 h-14 rounded-2xl bg-muted flex items-center justify-center">
-            <UploadCloud className="w-7 h-7 text-muted-foreground" />
+        <Card className="p-10 flex flex-col items-center justify-center text-center gap-3 rounded-md">
+          <div className="w-12 h-12 rounded-md bg-muted flex items-center justify-center">
+            <UploadCloud className="w-6 h-6 text-muted-foreground" />
           </div>
           <div>
             <p className="font-medium text-sm">Belum ada dokumen</p>
@@ -222,7 +222,7 @@ export function MyDocumentsContent() {
         </div>
       ) : (
         /* ── Table / List View ── */
-        <div className="rounded-xl border border-border overflow-hidden bg-card">
+        <div className="rounded-md border border-border overflow-hidden bg-card shadow-2xs">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-muted/50 border-b border-border text-[11px] font-semibold text-muted-foreground uppercase tracking-wider select-none">

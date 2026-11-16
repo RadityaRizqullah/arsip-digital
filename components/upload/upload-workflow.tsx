@@ -1090,7 +1090,7 @@ export function UploadWorkflow() {
   return (
     <div className="space-y-6">
       {/* 5-Step Process Indicator */}
-      <Card className="p-4 sm:p-5 rounded-2xl border border-border/80 shadow-sm bg-card">
+      <Card className="p-4 sm:p-5 rounded-md border border-border/80 shadow-2xs bg-card">
         <div className="flex items-center justify-between overflow-x-auto pb-1 gap-2">
           {stepsHeader.map((step, idx) => {
             const Icon = step.icon
@@ -1101,18 +1101,18 @@ export function UploadWorkflow() {
             return (
               <div key={step.num} className="flex items-center gap-2 shrink-0">
                 <div
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all duration-300 ${
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-semibold transition-all duration-200 ${
                     isCurrent
-                      ? "bg-primary text-primary-foreground shadow-sm shadow-primary/30"
+                      ? "bg-primary text-primary-foreground shadow-2xs"
                       : isSkipped
                       ? "bg-muted/60 text-muted-foreground/50 line-through"
                       : isCompleted
-                      ? "bg-emerald-500/10 text-emerald-600"
+                      ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                       : "bg-muted text-muted-foreground"
                   }`}
                 >
                   <div
-                    className={`w-5 h-5 rounded-lg flex items-center justify-center text-[11px] font-bold ${
+                    className={`w-5 h-5 rounded flex items-center justify-center text-[11px] font-bold ${
                       isCurrent
                         ? "bg-primary-foreground/20 text-primary-foreground"
                         : isSkipped
@@ -1138,15 +1138,15 @@ export function UploadWorkflow() {
 
       {/* STEP 1: UPLOAD FILE */}
       {currentStep === 1 && (
-        <Card className="p-6 rounded-2xl border border-border/80 shadow-sm space-y-5 animate-slide-in-up">
-          <div className="flex items-center gap-3 border-b border-border/70 pb-4">
-            <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-              <UploadCloud className="w-5 h-5" />
+        <Card className="p-5 rounded-md border border-border bg-card shadow-2xs space-y-4">
+          <div className="flex items-center gap-3 border-b border-border pb-3">
+            <div className="w-8 h-8 rounded-md bg-primary/10 text-primary flex items-center justify-center">
+              <UploadCloud className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-foreground">Upload Berkas Dokumen</h3>
+              <h3 className="text-sm font-semibold text-foreground">Unggah Berkas Dokumen</h3>
               <p className="text-xs text-muted-foreground">
-                Upload PDF, DOCX, XLSX, JPG, PNG, atau format lainnya untuk diproses OCR dan diarsipkan.
+                Unggah PDF, DOCX, XLSX, JPG, atau PNG untuk diproses OCR dan diarsipkan.
               </p>
             </div>
           </div>
@@ -1156,12 +1156,12 @@ export function UploadWorkflow() {
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onClick={() => fileInputRef.current?.click()}
-            className={`relative border-2 border-dashed rounded-2xl p-10 text-center cursor-pointer transition-all duration-200 ${
+            className={`relative border-2 border-dashed rounded-md p-8 text-center cursor-pointer transition-colors ${
               isDragging
                 ? "border-primary bg-primary/5"
                 : uploadedFile
                 ? "border-emerald-500/50 bg-emerald-500/5"
-                : "border-border/60 hover:border-primary/40 hover:bg-muted/30"
+                : "border-border hover:border-slate-400 dark:hover:border-slate-600 hover:bg-muted/30"
             }`}
           >
             <input
@@ -1176,7 +1176,7 @@ export function UploadWorkflow() {
             />
             {uploadedFile ? (
               <div className="space-y-2">
-                <div className="w-12 h-12 rounded-2xl flex items-center justify-center mx-auto bg-emerald-500/10 text-emerald-600">
+                <div className="w-10 h-10 rounded-md flex items-center justify-center mx-auto bg-emerald-500/10 text-emerald-600">
                   <FileText className="w-6 h-6" />
                 </div>
                 <p className="text-sm font-semibold text-foreground">{uploadedFile.name}</p>
@@ -1190,8 +1190,8 @@ export function UploadWorkflow() {
               </div>
             ) : (
               <div className="space-y-3">
-                <div className="w-14 h-14 rounded-2xl bg-muted text-muted-foreground flex items-center justify-center mx-auto">
-                  <UploadCloud className="w-7 h-7" />
+                <div className="w-12 h-12 rounded-lg bg-muted text-muted-foreground flex items-center justify-center mx-auto">
+                  <UploadCloud className="w-6 h-6" />
                 </div>
                 <div>
                   <p className="text-sm font-semibold text-foreground">
@@ -1259,13 +1259,13 @@ export function UploadWorkflow() {
 
       {/* STEP 2: OCR SCANNING */}
       {currentStep === 2 && (
-        <Card className="p-8 rounded-2xl border border-primary/20 shadow-md space-y-5 text-center animate-slide-in-up">
-          <div className="w-14 h-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto animate-pulse">
-            <ScanLine className="w-8 h-8" />
+        <Card className="p-6 rounded-md border border-border bg-card shadow-2xs space-y-4 text-center">
+          <div className="w-12 h-12 rounded-md bg-primary/10 text-primary flex items-center justify-center mx-auto">
+            <ScanLine className="w-6 h-6" />
           </div>
 
           <div className="space-y-1">
-            <h3 className="text-lg font-bold text-foreground">
+            <h3 className="text-sm font-semibold text-foreground">
               Memproses Dokumen &amp; Ekstraksi Teks...
             </h3>
             <p className="text-xs text-muted-foreground">
@@ -1277,14 +1277,14 @@ export function UploadWorkflow() {
             </p>
           </div>
 
-          <div className="w-full bg-muted rounded-full h-3 overflow-hidden">
+          <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
             <div
-              className="bg-primary h-full rounded-full transition-all duration-500"
+              className="bg-primary h-full rounded-full transition-all duration-300"
               style={{ width: `${ocrProgress}%` }}
             />
           </div>
 
-          <div className="text-xs font-mono font-bold text-primary">
+          <div className="text-xs font-mono font-bold text-primary tabular-nums">
             {ocrProgress}%
           </div>
         </Card>
@@ -1292,14 +1292,14 @@ export function UploadWorkflow() {
 
       {/* STEP 3: AI SUGGESTIONS */}
       {currentStep === 3 && (
-        <Card className="p-6 rounded-2xl border border-primary/30 shadow-md space-y-5 animate-slide-in-up">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/70 pb-4">
+        <Card className="p-5 rounded-md border border-border bg-card shadow-2xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border pb-3">
             <div className="flex items-center gap-2">
-              <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-                <Sparkles className="w-5 h-5" />
+              <div className="w-8 h-8 rounded-md bg-primary/10 text-primary flex items-center justify-center">
+                <Sparkles className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="text-base font-bold text-foreground">Saran Metadata AI</h3>
+                <h3 className="text-sm font-semibold text-foreground">Saran Metadata AI</h3>
                 <p className="text-xs text-muted-foreground">
                   {aiLoading
                     ? "AI sedang menganalisis teks OCR..."
@@ -1502,16 +1502,16 @@ export function UploadWorkflow() {
 
       {/* STEP 4: REVIEW & EDIT METADATA FORM */}
       {currentStep === 4 && (
-        <Card className="rounded-2xl border border-border/80 shadow-sm animate-slide-in-up overflow-hidden">
+        <Card className="rounded-md border border-border bg-card shadow-2xs overflow-hidden">
           {/* Card header */}
-          <div className="flex items-center justify-between border-b border-border/70 px-6 py-4">
+          <div className="flex items-center justify-between border-b border-border px-5 py-3">
             <div>
-              <h3 className="text-base font-bold text-foreground">Review &amp; Konfirmasi Metadata</h3>
+              <h3 className="text-sm font-semibold text-foreground">Review &amp; Konfirmasi Metadata</h3>
               <p className="text-xs text-muted-foreground">
                 Periksa kembali kelengkapan formulir sebelum berkas resmi diarsipkan.
               </p>
             </div>
-            <Badge variant="outline" className="bg-blue-500/10 text-blue-600 border-blue-500/20 text-xs shrink-0">
+            <Badge variant="outline" className="bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/20 text-xs shrink-0 font-mono">
               Tahap Review
             </Badge>
           </div>
@@ -1816,14 +1816,14 @@ export function UploadWorkflow() {
       )}
       {/* STEP 5: SUCCESS */}
       {currentStep === 5 && (
-        <Card className="p-8 sm:p-10 rounded-3xl border border-emerald-500/30 bg-gradient-to-b from-card via-card to-emerald-500/5 shadow-xl text-center max-w-xl mx-auto space-y-5 animate-slide-in-up">
-          <div className="w-16 h-16 rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center mx-auto shadow-sm ring-4 ring-emerald-500/20">
-            <CheckCircle2 className="w-8 h-8" />
+        <Card className="p-6 sm:p-8 rounded-md border border-border bg-card shadow-2xs text-center max-w-lg mx-auto space-y-4">
+          <div className="w-12 h-12 rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-500/20">
+            <CheckCircle2 className="w-6 h-6" />
           </div>
 
-          <div className="space-y-1.5">
-            <h2 className="text-2xl font-bold text-foreground">Dokumen Berhasil Diarsipkan!</h2>
-            <p className="text-xs sm:text-sm text-muted-foreground">
+          <div className="space-y-1">
+            <h2 className="text-lg font-bold text-foreground">Dokumen Berhasil Diarsipkan</h2>
+            <p className="text-xs text-muted-foreground">
               Dokumen telah resmi tersimpan di database dengan embedding semantik untuk pencarian AI.
             </p>
             {savedDocId && (
@@ -1833,10 +1833,10 @@ export function UploadWorkflow() {
             )}
           </div>
 
-          <div className="p-4 rounded-2xl bg-muted/40 border border-border/70 text-left text-xs space-y-2">
-            <div className="flex justify-between items-center pb-2 border-b border-border/60">
+          <div className="p-3.5 rounded-md bg-muted/40 border border-border text-left text-xs space-y-2">
+            <div className="flex justify-between items-center pb-2 border-b border-border">
               <span className="font-semibold text-foreground">{metadata.title}</span>
-              <Badge className="bg-emerald-600 text-white text-[10px]">v1.0 Terarsip</Badge>
+              <Badge className="bg-emerald-600 text-white text-[10px] font-mono">v1.0 Terarsip</Badge>
             </div>
             <div className="grid grid-cols-2 gap-2 text-[11px] text-muted-foreground">
               <div>

@@ -66,10 +66,7 @@ export function ActivityFeed() {
   }, [])
 
   return (
-    <Card
-      className="p-5 rounded-2xl border border-border/80 shadow-sm hover:shadow-md transition-all duration-300 animate-slide-in-up"
-      style={{ animationDelay: "600ms" }}
-    >
+    <Card className="p-5 border border-border/80 shadow-2xs bg-card">
       <div className="flex items-center justify-between mb-4">
         <div>
           <h2 className="text-base md:text-lg font-bold text-foreground">Aktivitas Pengguna</h2>

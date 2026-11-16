@@ -56,10 +56,10 @@ function getActionBadge(actionType: string) {
 
 export function RecentAuditLogs({ logs, viewAllHref = "/admin/audit-log" }: RecentAuditLogsProps) {
   return (
-    <Card className="p-5 rounded-2xl border border-border/80 shadow-xs hover:shadow-md transition-all duration-300">
-      <div className="flex items-center justify-between mb-4">
+    <Card className="p-4 rounded-md border border-border bg-card shadow-2xs">
+      <div className="flex items-center justify-between mb-3 pb-3 border-b border-border/60">
         <div>
-          <h2 className="text-base md:text-lg font-bold text-foreground flex items-center gap-2">
+          <h2 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
             <Activity className="w-4 h-4 text-primary" />
             Aktivitas Audit Sistem Terbaru
           </h2>
@@ -67,7 +67,7 @@ export function RecentAuditLogs({ logs, viewAllHref = "/admin/audit-log" }: Rece
             Rekam jejak tindakan pegawai, autentikasi, dan perubahan arsip
           </p>
         </div>
-        <Button variant="ghost" size="sm" asChild className="text-xs text-primary hover:text-primary/80">
+        <Button variant="ghost" size="sm" asChild className="text-xs text-primary hover:text-primary/90 h-8 font-medium">
           <Link href={viewAllHref} className="flex items-center gap-1">
             Lihat Semua Log
             <ArrowRight className="w-3.5 h-3.5" />
@@ -77,25 +77,25 @@ export function RecentAuditLogs({ logs, viewAllHref = "/admin/audit-log" }: Rece
 
       {logs.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-10 text-muted-foreground gap-2">
-          <ShieldCheck className="w-8 h-8 opacity-30" />
+          <ShieldCheck className="w-8 h-8 opacity-25" />
           <p className="text-xs">Belum ada aktivitas audit tercatat.</p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2">
           {logs.map((log) => (
             <div
               key={log.id}
-              className="flex items-start justify-between gap-3 p-3 rounded-xl bg-muted/40 hover:bg-muted/70 transition-colors border border-border/50 text-xs"
+              className="flex items-start justify-between gap-3 p-2.5 rounded-md bg-muted/30 hover:bg-muted/60 transition-colors border border-border text-xs"
             >
               <div className="flex items-start gap-2.5 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5">
-                  <User className="w-3.5 h-3.5" />
+                <div className="w-6 h-6 rounded bg-secondary text-primary border border-border/60 flex items-center justify-center shrink-0 mt-0.5">
+                  <User className="w-3 h-3" />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-semibold text-foreground truncate">{log.userName || "Sistem"}</span>
                     {log.role && (
-                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-secondary text-muted-foreground uppercase font-mono">
+                      <span className="text-[10px] px-1 py-0.2 rounded bg-secondary text-muted-foreground uppercase font-mono">
                         {log.role}
                       </span>
                     )}
@@ -107,7 +107,7 @@ export function RecentAuditLogs({ logs, viewAllHref = "/admin/audit-log" }: Rece
                 </div>
               </div>
 
-              <div className="flex items-center gap-1 text-[11px] text-muted-foreground shrink-0 mt-0.5">
+              <div className="flex items-center gap-1 text-[11px] text-muted-foreground font-mono shrink-0 mt-0.5 tabular-nums">
                 <Clock className="w-3 h-3" />
                 <span>{formatRelativeTime(log.createdAt)}</span>
               </div>

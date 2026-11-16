@@ -274,7 +274,7 @@ export function DocumentGridCard({
   const isImage = ["jpg", "jpeg", "png", "gif", "webp"].includes((doc.fileType ?? "").toLowerCase())
 
   return (
-    <Card className="group flex min-w-0 flex-col overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm transition-all duration-200 hover:shadow-md hover:border-primary/40">
+    <Card className="group flex min-w-0 flex-col overflow-hidden rounded-md border border-border/80 bg-card shadow-2xs transition-colors hover:border-slate-300 dark:hover:border-slate-700">
       {/* Thumbnail */}
       <div
         className="relative flex aspect-[3/4] w-full items-center justify-center overflow-hidden border-b border-border/50 bg-muted/20 p-2 cursor-pointer select-none"
@@ -566,7 +566,7 @@ export function GridSkeleton() {
 
 export function ListSkeleton() {
   return (
-    <div className="rounded-xl border border-border overflow-hidden bg-card">
+    <div className="rounded-md border border-border overflow-hidden bg-card">
       <table className="w-full border-collapse">
         <thead>
           <tr className="bg-muted/50 border-b border-border">
@@ -826,7 +826,7 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
             placeholder="Cari dokumen..."
-            className="pl-9 h-9 text-sm rounded-xl"
+            className="pl-9 h-9 text-sm rounded-md"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -943,8 +943,8 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
         view === "grid" ? <GridSkeleton /> : <ListSkeleton />
       ) : filteredDocuments.length === 0 ? (
         <Card className="p-10 flex flex-col items-center justify-center text-center gap-3">
-          <div className="w-14 h-14 rounded-2xl bg-muted flex items-center justify-center">
-            <FileText className="w-7 h-7 text-muted-foreground" />
+          <div className="w-12 h-12 rounded-md bg-muted flex items-center justify-center">
+            <FileText className="w-6 h-6 text-muted-foreground" />
           </div>
           <div>
             <p className="font-medium text-sm">Tidak ada dokumen ditemukan</p>
@@ -959,7 +959,7 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
         </div>
       ) : (
         /* ── List / Table View ── */
-        <div className="rounded-xl border border-border overflow-hidden bg-card">
+        <div className="rounded-md border border-border overflow-hidden bg-card">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-muted/50 border-b border-border text-[11px] font-semibold text-muted-foreground uppercase tracking-wider select-none">

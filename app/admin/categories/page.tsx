@@ -376,7 +376,7 @@ export default function AdminCategoriesPage() {
           description="Kelola klasifikasi dan kode arsip dokumen."
           badgeText="Kategori"
           actions={
-            <Button onClick={handleOpenAdd} className="h-9 text-xs sm:text-sm bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm rounded-xl gap-1.5">
+            <Button onClick={handleOpenAdd} className="h-9 text-xs sm:text-sm bg-primary text-primary-foreground hover:bg-primary/90 shadow-2xs gap-1.5">
               <Plus className="w-4 h-4" />
               + Tambah Kategori
             </Button>
@@ -391,25 +391,25 @@ export default function AdminCategoriesPage() {
             { label: "Nonaktif", value: categories.filter((c) => c.status === "inactive").length, icon: <AlertTriangle className="w-4 h-4" />, color: "text-amber-500" },
             { label: "Kode Klasifikasi", value: categories.reduce((s, c) => s + c.classificationCodes.length, 0), icon: <Tag className="w-4 h-4" />, color: "text-blue-500" },
           ].map((s) => (
-            <Card key={s.label} className="p-4 rounded-2xl border border-border/60">
+            <Card key={s.label} className="p-4 border border-border/80 shadow-2xs">
               <div className={`${s.color} mb-1`}>{s.icon}</div>
-              <div className="text-2xl font-bold text-foreground">{s.value}</div>
+              <div className="text-2xl font-bold font-mono text-foreground">{s.value}</div>
               <div className="text-xs text-muted-foreground">{s.label}</div>
             </Card>
           ))}
         </div>
 
         {/* Content */}
-        <Card className="rounded-2xl border border-border/60">
+        <Card className="border border-border/80 shadow-2xs">
           <div className="p-4 border-b border-border/60">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-bold text-foreground">Daftar Kategori Arsip</h2>
+                <h2 className="text-base font-semibold text-foreground">Daftar Kategori Arsip</h2>
                 <p className="text-xs text-muted-foreground mt-0.5">
                   Klik ikon <Tag className="w-3 h-3 inline" /> pada setiap baris untuk mengelola kode klasifikasi.
                 </p>
               </div>
-              <Button onClick={handleOpenAdd} className="rounded-xl text-xs font-bold gap-1.5" size="sm">
+              <Button onClick={handleOpenAdd} className="text-xs font-semibold gap-1.5" size="sm">
                 <Plus className="w-3.5 h-3.5" /> Tambah Kategori
               </Button>
             </div>
@@ -421,7 +421,7 @@ export default function AdminCategoriesPage() {
                 placeholder="Cari kategori..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-8 h-8 text-xs rounded-xl"
+                className="pl-8 h-8 text-xs"
               />
             </div>
           </div>
@@ -439,8 +439,8 @@ export default function AdminCategoriesPage() {
                     <div className="flex items-start gap-3">
                       <div className="flex-1">
                         <div className="flex items-center gap-2 mb-1">
-                          <h3 className="font-semibold text-foreground text-sm">{cat.code}</h3>
-                          <Badge variant="outline" className="text-[10px] px-2 py-0.5 rounded-full">
+                          <h3 className="font-semibold text-foreground text-sm font-mono">{cat.code}</h3>
+                          <Badge variant="outline" className="text-[10px] px-2 py-0.5">
                             {cat.status === "active" ? "Aktif" : "Nonaktif"}
                           </Badge>
                         </div>
@@ -448,19 +448,19 @@ export default function AdminCategoriesPage() {
                         <p className="text-[11px] text-muted-foreground">{cat.description}</p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <Button variant="ghost" size="sm" onClick={() => handleOpenEdit(cat)} className="h-8 w-8 p-0 rounded-lg text-muted-foreground hover:text-foreground">
+                        <Button variant="ghost" size="sm" onClick={() => handleOpenEdit(cat)} className="h-8 w-8 p-0 rounded-md text-muted-foreground hover:text-foreground">
                           <Edit className="w-4 h-4" />
                         </Button>
                         <Button
                           variant="ghost"
                           size="sm"
                           onClick={() => handleToggleActive(cat)}
-                          className={`h-8 w-8 p-0 rounded-lg ${cat.status === "active" ? "text-muted-foreground hover:text-amber-500" : "text-amber-500 hover:text-emerald-500"}`}
+                          className={`h-8 w-8 p-0 rounded-md ${cat.status === "active" ? "text-muted-foreground hover:text-amber-500" : "text-amber-500 hover:text-emerald-500"}`}
                           title={cat.status === "active" ? "Nonaktifkan kategori" : "Aktifkan kategori"}
                         >
                           {cat.status === "active" ? <PowerOff className="w-4 h-4" /> : <Power className="w-4 h-4" />}
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => setDeleteTargetCat(cat)} className="h-8 w-8 p-0 rounded-lg text-muted-foreground hover:text-destructive">
+                        <Button variant="ghost" size="sm" onClick={() => setDeleteTargetCat(cat)} className="h-8 w-8 p-0 rounded-md text-muted-foreground hover:text-destructive">
                           <Trash2 className="w-4 h-4" />
                         </Button>
                       </div>
@@ -492,7 +492,7 @@ export default function AdminCategoriesPage() {
                               onKeyDown={(e) => {
                                 if (e.key === "Enter") handleAddCode(cat.id)
                               }}
-                              className="h-7 text-xs"
+                              className="h-7 text-xs font-mono"
                             />
                             <Button onClick={() => handleAddCode(cat.id)} size="sm" className="h-7 text-xs" disabled={codesLoading}>
                               <Plus className="w-3.5 h-3.5" />
@@ -501,7 +501,7 @@ export default function AdminCategoriesPage() {
 
                           <div className="space-y-1.5">
                             {cat.classificationCodes.map((cc) => (
-                              <div key={cc.id} className="flex items-center justify-between gap-2 p-2 rounded-lg bg-background border border-border/60">
+                              <div key={cc.id} className="flex items-center justify-between gap-2 p-2 rounded-md bg-background border border-border/60">
                                 <div className="flex items-center gap-2">
                                   <Lock className="w-3 h-3 text-muted-foreground" />
                                   <span className="text-xs font-mono">{cc.code}</span>
@@ -545,9 +545,9 @@ export default function AdminCategoriesPage() {
 
         {/* Add Category Dialog */}
         <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-          <DialogContent className="max-w-md rounded-2xl">
+          <DialogContent className="max-w-md">
             <DialogHeader>
-              <DialogTitle className="text-base font-bold">Tambah Kategori Baru</DialogTitle>
+              <DialogTitle className="text-base font-semibold">Tambah Kategori Baru</DialogTitle>
               <DialogDescription className="text-xs">Isi data kategori arsip baru.</DialogDescription>
             </DialogHeader>
             <form onSubmit={handleSaveAdd} className="space-y-4 pt-2">
@@ -558,7 +558,7 @@ export default function AdminCategoriesPage() {
                     placeholder="Contoh: SKD"
                     value={formData.code}
                     onChange={(e) => setFormData((p) => ({ ...p, code: e.target.value }))}
-                    className="h-8 text-xs rounded-xl uppercase"
+                    className="h-8 text-xs font-mono uppercase"
                     required
                   />
                 </div>
@@ -568,7 +568,7 @@ export default function AdminCategoriesPage() {
                     placeholder="Contoh: Surat Keterangan Domisili"
                     value={formData.name}
                     onChange={(e) => setFormData((p) => ({ ...p, name: e.target.value }))}
-                    className="h-8 text-xs rounded-xl"
+                    className="h-8 text-xs"
                     required
                   />
                 </div>
@@ -578,7 +578,7 @@ export default function AdminCategoriesPage() {
                     placeholder="Deskripsi singkat kategori..."
                     value={formData.description}
                     onChange={(e) => setFormData((p) => ({ ...p, description: e.target.value }))}
-                    className="h-20 text-xs rounded-xl"
+                    className="h-20 text-xs"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -587,7 +587,7 @@ export default function AdminCategoriesPage() {
                     value={formData.status}
                     onValueChange={(v) => setFormData((p) => ({ ...p, status: v as any }))}
                   >
-                    <SelectTrigger className="h-8 text-xs rounded-xl">
+                    <SelectTrigger className="h-8 text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -602,7 +602,7 @@ export default function AdminCategoriesPage() {
                     value={formData.retentionPeriod}
                     onValueChange={(v) => setFormData((p) => ({ ...p, retentionPeriod: v }))}
                   >
-                    <SelectTrigger className="h-8 text-xs rounded-xl">
+                    <SelectTrigger className="h-8 text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -620,7 +620,7 @@ export default function AdminCategoriesPage() {
                     value={formData.classificationType}
                     onValueChange={(v) => setFormData((p) => ({ ...p, classificationType: v as any }))}
                   >
-                    <SelectTrigger className="h-8 text-xs rounded-xl">
+                    <SelectTrigger className="h-8 text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -632,10 +632,10 @@ export default function AdminCategoriesPage() {
                 </div>
               </div>
               <DialogFooter className="gap-2">
-                <Button variant="outline" onClick={() => setIsAddOpen(false)} className="rounded-xl text-xs h-8">
+                <Button variant="outline" onClick={() => setIsAddOpen(false)} className="text-xs h-8">
                   Batal
                 </Button>
-                <Button type="submit" className="rounded-xl text-xs h-8 gap-1.5" disabled={isLoading}>
+                <Button type="submit" className="text-xs h-8 gap-1.5" disabled={isLoading}>
                   <Save className="w-3.5 h-3.5" /> Simpan
                 </Button>
               </DialogFooter>
@@ -645,9 +645,9 @@ export default function AdminCategoriesPage() {
 
         {/* Edit Category Dialog */}
         <Dialog open={!!editingCat} onOpenChange={(o) => !o && setEditingCat(null)}>
-          <DialogContent className="max-w-md rounded-2xl">
+          <DialogContent className="max-w-md">
             <DialogHeader>
-              <DialogTitle className="text-base font-bold">Edit Kategori</DialogTitle>
+              <DialogTitle className="text-base font-semibold">Edit Kategori</DialogTitle>
               <DialogDescription className="text-xs">Ubah data kategori arsip.</DialogDescription>
             </DialogHeader>
             <form onSubmit={handleSaveEdit} className="space-y-4 pt-2">
@@ -658,7 +658,7 @@ export default function AdminCategoriesPage() {
                     placeholder="Contoh: SKD"
                     value={formData.code}
                     onChange={(e) => setFormData((p) => ({ ...p, code: e.target.value }))}
-                    className="h-8 text-xs rounded-xl uppercase"
+                    className="h-8 text-xs font-mono uppercase"
                     required
                   />
                 </div>
@@ -668,7 +668,7 @@ export default function AdminCategoriesPage() {
                     placeholder="Nama lengkap kategori..."
                     value={formData.name}
                     onChange={(e) => setFormData((p) => ({ ...p, name: e.target.value }))}
-                    className="h-8 text-xs rounded-xl"
+                    className="h-8 text-xs"
                     required
                   />
                 </div>
@@ -678,7 +678,7 @@ export default function AdminCategoriesPage() {
                     placeholder="Deskripsi singkat kategori..."
                     value={formData.description}
                     onChange={(e) => setFormData((p) => ({ ...p, description: e.target.value }))}
-                    className="h-20 text-xs rounded-xl"
+                    className="h-20 text-xs"
                   />
                 </div>
                 <div className="space-y-1.5 md:col-span-2">
@@ -687,7 +687,7 @@ export default function AdminCategoriesPage() {
                     value={formData.retentionPeriod}
                     onValueChange={(v) => setFormData((p) => ({ ...p, retentionPeriod: v }))}
                   >
-                    <SelectTrigger className="h-8 text-xs rounded-xl">
+                    <SelectTrigger className="h-8 text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -705,7 +705,7 @@ export default function AdminCategoriesPage() {
                     value={formData.classificationType}
                     onValueChange={(v) => setFormData((p) => ({ ...p, classificationType: v as any }))}
                   >
-                    <SelectTrigger className="h-8 text-xs rounded-xl">
+                    <SelectTrigger className="h-8 text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -721,7 +721,7 @@ export default function AdminCategoriesPage() {
                     value={formData.status}
                     onValueChange={(v) => setFormData((p) => ({ ...p, status: v as any }))}
                   >
-                    <SelectTrigger className="h-8 text-xs rounded-xl">
+                    <SelectTrigger className="h-8 text-xs">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -732,10 +732,10 @@ export default function AdminCategoriesPage() {
                 </div>
               </div>
               <DialogFooter className="gap-2">
-                <Button variant="outline" onClick={() => setEditingCat(null)} className="rounded-xl text-xs h-8">
+                <Button variant="outline" onClick={() => setEditingCat(null)} className="text-xs h-8">
                   Batal
                 </Button>
-                <Button type="submit" className="rounded-xl text-xs h-8 gap-1.5" disabled={isLoading}>
+                <Button type="submit" className="text-xs h-8 gap-1.5" disabled={isLoading}>
                   <Save className="w-3.5 h-3.5" /> Update
                 </Button>
               </DialogFooter>
@@ -745,18 +745,18 @@ export default function AdminCategoriesPage() {
 
         {/* Delete Category Confirm */}
         <Dialog open={!!deleteTargetCat} onOpenChange={(o) => !o && setDeleteTargetCat(null)}>
-          <DialogContent className="max-w-sm rounded-2xl">
+          <DialogContent className="max-w-sm">
             <DialogHeader>
-              <DialogTitle className="text-base font-bold text-destructive">Hapus Kategori</DialogTitle>
+              <DialogTitle className="text-base font-semibold text-destructive">Hapus Kategori</DialogTitle>
               <DialogDescription className="text-xs">
                 Hapus kategori <strong>"{deleteTargetCat?.name}"</strong>? Semua kode klasifikasi yang terhubung juga akan dihapus. Tindakan ini tidak dapat dibatalkan.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter className="gap-2">
-              <Button variant="outline" onClick={() => setDeleteTargetCat(null)} className="rounded-xl text-xs h-8">
+              <Button variant="outline" onClick={() => setDeleteTargetCat(null)} className="text-xs h-8">
                 Batal
               </Button>
-              <Button variant="destructive" onClick={handleDeleteCategory} className="rounded-xl text-xs h-8 gap-1.5">
+              <Button variant="destructive" onClick={handleDeleteCategory} className="text-xs h-8 gap-1.5">
                 <Trash2 className="w-3.5 h-3.5" /> Hapus
               </Button>
             </DialogFooter>
@@ -765,19 +765,19 @@ export default function AdminCategoriesPage() {
 
         {/* Delete Code Confirm */}
         <Dialog open={!!deleteTargetCode} onOpenChange={(o) => !o && setDeleteTargetCode(null)}>
-          <DialogContent className="max-w-sm rounded-2xl">
+          <DialogContent className="max-w-sm">
             <DialogHeader>
-              <DialogTitle className="text-base font-bold text-destructive">Hapus Kode Klasifikasi</DialogTitle>
+              <DialogTitle className="text-base font-semibold text-destructive">Hapus Kode Klasifikasi</DialogTitle>
               <DialogDescription className="text-xs">
                 Hapus kode <strong className="font-mono">"{deleteTargetCode?.code}"</strong> dari kategori{" "}
                 <strong>"{deleteTargetCode?.categoryName}"</strong>? Tindakan ini tidak dapat dibatalkan.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter className="gap-2">
-              <Button variant="outline" onClick={() => setDeleteTargetCode(null)} className="rounded-xl text-xs h-8">
+              <Button variant="outline" onClick={() => setDeleteTargetCode(null)} className="text-xs h-8">
                 Batal
               </Button>
-              <Button variant="destructive" onClick={handleDeleteCode} className="rounded-xl text-xs h-8 gap-1.5" disabled={codesLoading}>
+              <Button variant="destructive" onClick={handleDeleteCode} className="text-xs h-8 gap-1.5" disabled={codesLoading}>
                 <Trash2 className="w-3.5 h-3.5" /> Hapus
               </Button>
             </DialogFooter>
@@ -786,9 +786,9 @@ export default function AdminCategoriesPage() {
 
         {/* Edit Classification Code Dialog */}
         <Dialog open={!!editingCode} onOpenChange={(o) => !o && setEditingCode(null)}>
-          <DialogContent className="max-w-sm rounded-2xl">
+          <DialogContent className="max-w-sm">
             <DialogHeader>
-              <DialogTitle className="text-base font-bold">Edit Kode Klasifikasi</DialogTitle>
+              <DialogTitle className="text-base font-semibold">Edit Kode Klasifikasi</DialogTitle>
               <DialogDescription className="text-xs">Ubah nilai kode klasifikasi.</DialogDescription>
             </DialogHeader>
             <div className="space-y-3 pt-2">
@@ -803,7 +803,7 @@ export default function AdminCategoriesPage() {
                     if (e.key === "Enter") handleUpdateCode()
                   }}
                   placeholder="Contoh: 001.A"
-                  className="h-8 text-xs rounded-xl font-mono"
+                  className="h-8 text-xs font-mono"
                   autoFocus
                 />
               </div>
@@ -812,13 +812,13 @@ export default function AdminCategoriesPage() {
               <Button
                 variant="outline"
                 onClick={() => setEditingCode(null)}
-                className="rounded-xl text-xs h-8"
+                className="text-xs h-8"
               >
                 Batal
               </Button>
               <Button
                 onClick={handleUpdateCode}
-                className="rounded-xl text-xs h-8 gap-1.5"
+                className="text-xs h-8 gap-1.5"
                 disabled={codesLoading || !editingCode?.value.trim()}
               >
                 <Save className="w-3.5 h-3.5" /> Simpan

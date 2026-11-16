@@ -176,7 +176,7 @@ export default function AdminAuditLogPage() {
                 variant="outline"
                 size="sm"
                 onClick={handlePrintLog}
-                className="h-9 text-xs rounded-xl border-border bg-card gap-1.5"
+                className="h-9 text-xs border-border bg-card gap-1.5"
               >
                 <Printer className="w-4 h-4 text-muted-foreground" />
                 Cetak Laporan
@@ -184,7 +184,7 @@ export default function AdminAuditLogPage() {
               <Button
                 size="sm"
                 onClick={handleExportCSV}
-                className="h-9 text-xs bg-primary text-primary-foreground hover:bg-primary/90 rounded-xl gap-1.5 shadow-xs"
+                className="h-9 text-xs bg-primary text-primary-foreground hover:bg-primary/90 gap-1.5 shadow-2xs"
               >
                 <FileSpreadsheet className="w-4 h-4" />
                 Export CSV / Excel
@@ -193,7 +193,7 @@ export default function AdminAuditLogPage() {
           }
         />
 
-        <Card className="border border-border/80 shadow-xs bg-card mb-5">
+        <Card className="border border-border/80 shadow-2xs bg-card mb-5">
           <CardContent className="p-3 sm:p-4 space-y-3">
             <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
               <div className="relative flex-1">
@@ -202,16 +202,16 @@ export default function AdminAuditLogPage() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Cari aktivitas, nama pegawai, target dokumen, atau alamat IP..."
-                  className="pl-9 pr-4 h-9 bg-background border-border rounded-xl text-xs sm:text-sm"
+                  className="pl-9 pr-4 h-9 bg-background border-border text-xs sm:text-sm"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2 shrink-0 sm:w-80">
                 <Select value={actionTypeFilter} onValueChange={setActionTypeFilter}>
-                  <SelectTrigger className="h-9 text-xs rounded-xl bg-background border-border">
+                  <SelectTrigger className="h-9 text-xs bg-background border-border">
                     <SelectValue placeholder="Tipe Aksi" />
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl">
+                  <SelectContent>
                     <SelectItem value="all">Semua Aksi</SelectItem>
                     <SelectItem value="upload">Upload / Unggah</SelectItem>
                     <SelectItem value="edit">Edit Metadata</SelectItem>
@@ -224,10 +224,10 @@ export default function AdminAuditLogPage() {
                 </Select>
 
                 <Select value={userFilter} onValueChange={setUserFilter}>
-                  <SelectTrigger className="h-9 text-xs rounded-xl bg-background border-border">
+                  <SelectTrigger className="h-9 text-xs bg-background border-border">
                     <SelectValue placeholder="Pegawai" />
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl">
+                  <SelectContent>
                     <SelectItem value="all">Semua Pegawai</SelectItem>
                     {uniqueUsers.map((u) => (
                       <SelectItem key={u} value={u}>
@@ -371,7 +371,7 @@ export default function AdminAuditLogPage() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="w-7 h-7 hover:bg-secondary rounded-lg"
+                            className="w-7 h-7 hover:bg-secondary rounded-md"
                             title="Inspeksi Detail Log"
                             onClick={() => setSelectedLog(log)}
                           >
@@ -388,9 +388,9 @@ export default function AdminAuditLogPage() {
         </Card>
 
         <Dialog open={!!selectedLog} onOpenChange={(open) => !open && setSelectedLog(null)}>
-          <DialogContent className="sm:max-w-lg rounded-2xl">
+          <DialogContent className="sm:max-w-lg">
             <DialogHeader>
-              <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <DialogTitle className="text-base font-semibold flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-primary" />
                 Detail Rekam Jejak Audit Log
               </DialogTitle>
@@ -401,35 +401,35 @@ export default function AdminAuditLogPage() {
 
             {selectedLog && (
               <div className="space-y-3 pt-2 text-xs">
-                <div className="p-3 bg-muted/40 rounded-xl space-y-2 border border-border">
+                <div className="p-3 bg-muted/40 rounded-md space-y-2 border border-border">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-mono text-muted-foreground">ID: {selectedLog.id}</span>
                     <span className="font-mono text-[11px] text-muted-foreground">{selectedLog.timestamp}</span>
                   </div>
-                  <p className="font-bold text-sm text-foreground">{selectedLog.actionName}</p>
+                  <p className="font-semibold text-sm text-foreground">{selectedLog.actionName}</p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5">
-                  <div className="p-2.5 bg-muted/20 rounded-xl border border-border">
+                  <div className="p-2.5 bg-muted/20 rounded-md border border-border">
                     <span className="text-[10px] text-muted-foreground uppercase font-semibold">Pegawai / Aparatur</span>
-                    <p className="font-bold text-foreground mt-0.5">{selectedLog.user}</p>
+                    <p className="font-semibold text-foreground mt-0.5">{selectedLog.user}</p>
                     <p className="text-muted-foreground text-[11px]">{selectedLog.role}</p>
                   </div>
-                  <div className="p-2.5 bg-muted/20 rounded-xl border border-border">
+                  <div className="p-2.5 bg-muted/20 rounded-md border border-border">
                     <span className="text-[10px] text-muted-foreground uppercase font-semibold">Jaringan / Perangkat</span>
-                    <p className="font-mono font-bold text-foreground mt-0.5">{selectedLog.ipAddress}</p>
+                    <p className="font-mono font-semibold text-foreground mt-0.5">{selectedLog.ipAddress}</p>
                     <p className="text-muted-foreground text-[11px]">Intranet Kelurahan Duren Tiga</p>
                   </div>
                 </div>
 
-                <div className="p-2.5 bg-muted/20 rounded-xl border border-border space-y-1">
+                <div className="p-2.5 bg-muted/20 rounded-md border border-border space-y-1">
                   <span className="text-[10px] text-muted-foreground uppercase font-semibold">Target Sumber Daya</span>
                   <p className="font-medium text-foreground">{selectedLog.targetResource}</p>
                 </div>
 
-                <div className="p-2.5 bg-muted/20 rounded-xl border border-border space-y-1">
+                <div className="p-2.5 bg-muted/20 rounded-md border border-border space-y-1">
                   <span className="text-[10px] text-muted-foreground uppercase font-semibold">Keterangan / Parameter Payload</span>
-                  <p className="text-foreground leading-relaxed font-mono text-[11px] bg-background p-2 rounded-lg border border-border">
+                  <p className="text-foreground leading-relaxed font-mono text-[11px] bg-background p-2 rounded-md border border-border">
                     {selectedLog.details}
                   </p>
                 </div>
@@ -439,7 +439,7 @@ export default function AdminAuditLogPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => setSelectedLog(null)}
-                    className="rounded-xl text-xs w-full"
+                    className="text-xs w-full"
                   >
                     Tutup
                   </Button>

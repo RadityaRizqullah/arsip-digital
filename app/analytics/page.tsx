@@ -15,7 +15,7 @@ export default function AnalyticsPage() {
           actions={
             <Button
               variant="outline"
-              className="w-full sm:w-auto h-9 text-sm transition-all duration-300 hover:shadow-md hover:scale-105 bg-transparent"
+              size="sm"
             >
               Export Report
             </Button>

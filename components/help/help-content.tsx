@@ -52,31 +52,31 @@ const faqs = [
 
 export function HelpContent() {
   return (
-    <div className="space-y-6 animate-fade-in w-full">
+    <div className="space-y-4 w-full">
       <div className="relative">
-        <Search className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+        <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
         <Input
-          placeholder="Cari topik bantuan atau pertanyaan seputar E-Arsip..."
-          className="pl-10 h-12 rounded-2xl bg-card border-border text-sm"
+          placeholder="Cari topik bantuan atau pertanyaan seputar tata kelola arsip..."
+          className="pl-9 h-10 rounded-md bg-card border-border text-xs sm:text-sm shadow-xs"
         />
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {helpCategories.map((category) => {
           const Icon = category.icon
           return (
             <Card
               key={category.title}
-              className="p-5 rounded-2xl border border-border/80 shadow-sm hover:shadow-md transition-all duration-300 cursor-pointer group"
+              className="p-4 rounded-md border border-border bg-card shadow-2xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer group"
             >
-              <div className="flex items-start gap-3.5">
+              <div className="flex items-start gap-3">
                 <div
-                  className={`w-10 h-10 rounded-xl ${category.color} flex items-center justify-center shrink-0 transition-transform group-hover:scale-110`}
+                  className={`w-8 h-8 rounded-md ${category.color} flex items-center justify-center shrink-0`}
                 >
-                  <Icon className="w-5 h-5" />
+                  <Icon className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-sm text-foreground group-hover:text-primary transition-colors">
+                  <h3 className="font-semibold text-xs sm:text-sm text-foreground group-hover:text-primary transition-colors">
                     {category.title}
                   </h3>
                   <p className="text-xs text-muted-foreground mt-0.5">{category.description}</p>
@@ -87,16 +87,16 @@ export function HelpContent() {
         })}
       </div>
 
-      <Card className="p-6 rounded-2xl border border-border/80 shadow-sm">
-        <div className="flex items-center gap-2 mb-4">
-          <HelpCircle className="w-5 h-5 text-primary" />
-          <h3 className="font-bold text-base text-foreground">Pertanyaan yang Sering Diajukan (FAQ)</h3>
+      <Card className="p-5 rounded-md border border-border bg-card shadow-2xs">
+        <div className="flex items-center gap-2 mb-3 pb-3 border-b border-border">
+          <HelpCircle className="w-4 h-4 text-primary" />
+          <h3 className="font-semibold text-sm text-foreground">Pertanyaan yang Sering Diajukan (FAQ)</h3>
         </div>
 
-        <div className="space-y-4">
+        <div className="space-y-2.5">
           {faqs.map((faq, index) => (
-            <div key={index} className="p-4 rounded-xl bg-muted/40 border border-border/60 space-y-1.5">
-              <h4 className="font-semibold text-xs text-foreground">{faq.question}</h4>
+            <div key={index} className="p-3 rounded-md bg-muted/30 border border-border space-y-1">
+              <h4 className="font-medium text-xs text-foreground">{faq.question}</h4>
               <p className="text-xs text-muted-foreground leading-relaxed">{faq.answer}</p>
             </div>
           ))}

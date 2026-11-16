@@ -1,8 +1,7 @@
 "use client"
 
 import { Card } from "@/components/ui/card"
-import { TrendingUp, TrendingDown, Users, CheckCircle, Clock, Target, ArrowUpRight } from "lucide-react"
-import { useState } from "react"
+import { TrendingUp, TrendingDown, Users, CheckCircle, Clock, Target } from "lucide-react"
 
 const stats = [
   { title: "Total Tasks Completed", value: "247", change: "+12%", trend: "up", icon: CheckCircle },
@@ -21,70 +20,56 @@ const monthlyData = [
 ]
 
 export function AnalyticsContent() {
-  const [hoveredCard, setHoveredCard] = useState<number | null>(null)
   const maxTasks = Math.max(...monthlyData.map((d) => d.tasks))
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {stats.map((stat, index) => (
+        {stats.map((stat) => (
           <Card
             key={stat.title}
-            onMouseEnter={() => setHoveredCard(index)}
-            onMouseLeave={() => setHoveredCard(null)}
-            style={{ animationDelay: `${index * 100}ms` }}
-            className={`bg-card text-foreground p-4 transition-all duration-500 ease-out animate-slide-in-up cursor-pointer ${
-              hoveredCard === index ? "scale-105 shadow-2xl" : "shadow-lg"
-            }`}
+            className="bg-card text-foreground p-4 border border-border/80 shadow-xs"
           >
             <div className="flex items-start justify-between mb-3">
               <div className="flex items-center gap-2">
-                <div className="p-2 bg-primary/10 rounded-full">
+                <div className="p-1.5 bg-primary/10 rounded-md">
                   <stat.icon className="w-4 h-4 text-primary" />
                 </div>
-                <h3 className="text-xs font-medium opacity-90">{stat.title}</h3>
-              </div>
-              <div
-                className={`w-6 h-6 rounded-full bg-primary flex items-center justify-center transition-transform duration-300 ${
-                  hoveredCard === index ? "rotate-45" : ""
-                }`}
-              >
-                <ArrowUpRight className="w-3 h-3 text-primary-foreground" />
+                <h3 className="text-xs font-medium text-muted-foreground">{stat.title}</h3>
               </div>
             </div>
-            <p className="text-3xl font-bold mb-2">
+            <p className="text-2xl font-semibold tracking-tight font-mono mb-2">
               {stat.value}
-              {stat.subtitle && <span className="text-base font-normal ml-1">{stat.subtitle}</span>}
+              {stat.subtitle && <span className="text-sm font-sans font-normal text-muted-foreground ml-1">{stat.subtitle}</span>}
             </p>
-            <div className="flex items-center gap-1.5 text-xs opacity-80">
+            <div className="flex items-center gap-1.5 text-xs">
               {stat.trend === "up" ? (
-                <TrendingUp className="w-3 h-3 text-green-600" />
+                <TrendingUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               ) : (
-                <TrendingDown className="w-3 h-3 text-red-600" />
+                <TrendingDown className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
               )}
-              <span className={stat.trend === "up" ? "text-green-600" : "text-red-600"}>{stat.change}</span>
+              <span className={stat.trend === "up" ? "text-emerald-600 dark:text-emerald-400 font-mono" : "text-rose-600 dark:text-rose-400 font-mono"}>{stat.change}</span>
             </div>
           </Card>
         ))}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card className="p-6">
-          <h3 className="font-semibold text-lg mb-6">Monthly Task Completion</h3>
+        <Card className="p-5 border border-border/80 shadow-xs">
+          <h3 className="font-semibold text-base mb-4">Monthly Task Completion</h3>
           <div className="space-y-4">
-            {monthlyData.map((data, index) => (
+            {monthlyData.map((data) => (
               <div
                 key={data.month}
-                className="space-y-2 animate-slide-in"
-                style={{ animationDelay: `${index * 50}ms` }}
+                className="space-y-1.5"
               >
                 <div className="flex items-center justify-between text-sm">
-                  <span className="font-medium">{data.month}</span>
-                  <span className="text-muted-foreground">{data.tasks} tasks</span>
+                  <span className="font-medium text-xs">{data.month}</span>
+                  <span className="text-xs text-muted-foreground font-mono">{data.tasks} tasks</span>
                 </div>
                 <div className="w-full bg-secondary rounded-full h-2 overflow-hidden">
                   <div
-                    className="h-full bg-primary rounded-full transition-all duration-1000 ease-out"
+                    className="h-full bg-primary rounded-full transition-all duration-300"
                     style={{ width: `${(data.tasks / maxTasks) * 100}%` }}
                   />
                 </div>
@@ -93,25 +78,24 @@ export function AnalyticsContent() {
           </div>
         </Card>
 
-        <Card className="p-6">
-          <h3 className="font-semibold text-lg mb-6">Project Distribution</h3>
-          <div className="space-y-4">
+        <Card className="p-5 border border-border/80 shadow-xs">
+          <h3 className="font-semibold text-base mb-4">Project Distribution</h3>
+          <div className="space-y-3">
             {[
               { name: "In Progress", count: 8, color: "bg-blue-500" },
-              { name: "Completed", count: 15, color: "bg-green-600" },
+              { name: "Completed", count: 15, color: "bg-emerald-600" },
               { name: "Pending", count: 5, color: "bg-amber-500" },
-              { name: "On Hold", count: 2, color: "bg-gray-500" },
-            ].map((item, index) => (
+              { name: "On Hold", count: 2, color: "bg-slate-400" },
+            ].map((item) => (
               <div
                 key={item.name}
-                className="flex items-center justify-between p-3 rounded-lg border border-border hover:shadow-md transition-all duration-300 animate-slide-in"
-                style={{ animationDelay: `${index * 100}ms` }}
+                className="flex items-center justify-between p-3 rounded-md border border-border/70 bg-muted/20"
               >
-                <div className="flex items-center gap-3">
-                  <div className={`w-3 h-3 rounded-full ${item.color}`} />
-                  <span className="font-medium">{item.name}</span>
+                <div className="flex items-center gap-2.5">
+                  <div className={`w-2.5 h-2.5 rounded-full ${item.color}`} />
+                  <span className="text-sm font-medium">{item.name}</span>
                 </div>
-                <span className="text-2xl font-bold text-foreground">{item.count}</span>
+                <span className="text-lg font-semibold font-mono text-foreground">{item.count}</span>
               </div>
             ))}
           </div>

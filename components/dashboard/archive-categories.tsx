@@ -42,13 +42,10 @@ export function ArchiveCategories() {
   }, [])
 
   return (
-    <Card
-      className="p-5 rounded-2xl border border-border/80 shadow-sm hover:shadow-md transition-all duration-300 animate-slide-in-up"
-      style={{ animationDelay: "300ms" }}
-    >
+    <Card className="p-5 border border-border/80 shadow-2xs bg-card">
       <div className="flex items-center justify-between mb-4">
         <div>
-          <h2 className="text-base md:text-lg font-bold text-foreground">Kategori Dokumen</h2>
+          <h2 className="text-base font-semibold text-foreground">Kategori Dokumen</h2>
           <p className="text-xs text-muted-foreground">Struktur klasifikasi arsip pelayanan kelurahan</p>
         </div>
         <Button variant="ghost" size="sm" asChild className="text-xs text-primary hover:text-primary/80">
@@ -73,11 +70,11 @@ export function ArchiveCategories() {
               <Link
                 key={category.id}
                 href={`/documents?category=${encodeURIComponent(category.name)}`}
-                className="group p-3.5 rounded-xl border border-border/70 hover:border-primary/40 bg-card hover:bg-secondary/50 transition-all duration-300 hover:shadow-sm"
+                className="group p-3 rounded-md border border-border/70 hover:border-primary/40 bg-card hover:bg-secondary/40 transition-colors"
               >
                 <div className="flex items-start gap-3">
                   <div
-                    className={`w-9 h-9 rounded-xl ${colors.bg} ${colors.text} flex items-center justify-center font-bold text-xs transition-transform group-hover:scale-110 shrink-0`}
+                    className={`w-8 h-8 rounded-md ${colors.bg} ${colors.text} flex items-center justify-center font-bold font-mono text-xs shrink-0`}
                   >
                     {category.code}
                   </div>

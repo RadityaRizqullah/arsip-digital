@@ -138,24 +138,23 @@ export function ProfileContent() {
   return (
     <div className="space-y-6 w-full">
       {/* Profile Header Banner */}
-      <Card className="p-6 rounded-2xl border border-border/80 shadow-sm bg-gradient-to-r from-card via-card to-primary/5">
+      <Card className="p-5 rounded-md border border-border bg-card shadow-2xs">
         <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4">
           <div className="relative group">
-            <Avatar className="w-20 h-20 border-2 border-primary/20 shadow-md">
-              <AvatarImage src="/professional-avatar.jpg" alt={profile?.name ?? ""} />
-              <AvatarFallback className="bg-primary/10 text-primary text-xl font-bold">{nameInitials}</AvatarFallback>
+            <Avatar className="w-16 h-16 rounded-md border border-border shadow-xs">
+              <AvatarFallback className="bg-primary/10 text-primary text-lg font-bold rounded-md">{nameInitials}</AvatarFallback>
             </Avatar>
-            <div className="absolute bottom-0 right-0 p-1.5 rounded-full bg-primary text-primary-foreground shadow-sm cursor-pointer hover:scale-110 transition-transform">
-              <Camera className="w-3.5 h-3.5" />
+            <div className="absolute bottom-0 right-0 p-1 rounded bg-primary text-primary-foreground shadow-xs cursor-pointer">
+              <Camera className="w-3 h-3" />
             </div>
           </div>
 
           <div className="text-center sm:text-left flex-1 space-y-1">
             <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-              <h2 className="text-xl font-bold text-foreground">
+              <h2 className="text-base sm:text-lg font-bold text-foreground">
                 {isLoading ? "Memuat..." : profile?.name}
               </h2>
-              <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 text-xs w-fit mx-auto sm:mx-0">
+              <Badge variant="outline" className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 text-[11px] font-mono w-fit mx-auto sm:mx-0">
                 <ShieldCheck className="w-3.5 h-3.5 mr-1" />
                 Petugas Terverifikasi
               </Badge>
@@ -170,92 +169,92 @@ export function ProfileContent() {
 
       {/* Tabs for Edit Profile and Change Password */}
       <Tabs defaultValue="profile" className="w-full">
-        <TabsList className="grid grid-cols-2 h-11 rounded-2xl bg-muted/70 p-1 max-w-md">
-          <TabsTrigger value="profile" className="rounded-xl text-xs font-semibold gap-1.5">
+        <TabsList className="grid grid-cols-2 h-9 rounded-md bg-muted p-0.5 max-w-xs">
+          <TabsTrigger value="profile" className="rounded text-xs font-medium gap-1.5">
             <UserCircle className="w-3.5 h-3.5" />
             Edit Profil
           </TabsTrigger>
-          <TabsTrigger value="security" className="rounded-xl text-xs font-semibold gap-1.5">
+          <TabsTrigger value="security" className="rounded text-xs font-medium gap-1.5">
             <KeyRound className="w-3.5 h-3.5" />
             Ubah Password
           </TabsTrigger>
         </TabsList>
 
         {/* TAB 1: EDIT PROFILE */}
-        <TabsContent value="profile" className="mt-4">
-          <Card className="p-6 rounded-2xl border border-border/80 shadow-sm">
-            <div className="mb-5 pb-3 border-b border-border/70">
-              <h3 className="text-base font-bold text-foreground">Informasi Akun Pegawai</h3>
+        <TabsContent value="profile" className="mt-3">
+          <Card className="p-5 rounded-md border border-border bg-card shadow-2xs">
+            <div className="mb-4 pb-3 border-b border-border">
+              <h3 className="text-sm font-semibold text-foreground">Informasi Akun Pegawai</h3>
               <p className="text-xs text-muted-foreground">Perbarui data identitas dan kontak kedinasan Anda.</p>
             </div>
 
             <form onSubmit={handleSaveProfile} className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Nama Lengkap & Gelar</Label>
+                  <Label className="text-xs font-medium">Nama Lengkap &amp; Gelar</Label>
                   <Input
                     value={profileForm.name}
                     onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
-                    className="rounded-xl text-xs sm:text-sm"
+                    className="rounded-md text-xs sm:text-sm"
                     required
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">NIP (Nomor Induk Pegawai)</Label>
+                  <Label className="text-xs font-medium">NIP (Nomor Induk Pegawai)</Label>
                   <Input
                     value={profileForm.nip}
                     onChange={(e) => setProfileForm({ ...profileForm, nip: e.target.value })}
-                    className="rounded-xl font-mono text-xs sm:text-sm"
+                    className="rounded-md font-mono text-xs sm:text-sm"
                     required
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Seksi / Unit Kerja</Label>
+                  <Label className="text-xs font-medium">Seksi / Unit Kerja</Label>
                   <Input
                     value={profileForm.department}
                     onChange={(e) => setProfileForm({ ...profileForm, department: e.target.value })}
-                    className="rounded-xl text-xs sm:text-sm"
+                    className="rounded-md text-xs sm:text-sm"
                     required
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Email Dinas Resmi</Label>
+                  <Label className="text-xs font-medium">Email Dinas Resmi</Label>
                   <Input
                     type="email"
                     value={profileForm.email}
                     onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
-                    className="rounded-xl text-xs sm:text-sm"
+                    className="rounded-md text-xs sm:text-sm"
                     required
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Nomor WhatsApp / Telepon</Label>
+                  <Label className="text-xs font-medium">Nomor WhatsApp / Telepon</Label>
                   <Input
                     value={profileForm.phone}
                     onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
-                    className="rounded-xl text-xs sm:text-sm"
+                    className="rounded-md text-xs sm:text-sm"
                     required
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-4 border-t border-border/70">
+              <div className="flex items-center justify-between pt-3 border-t border-border">
                 {savedSuccess ? (
-                  <span className="text-xs text-emerald-600 font-semibold flex items-center gap-1">
+                  <span className="text-xs text-emerald-600 font-medium flex items-center gap-1">
                     <CheckCircle2 className="w-4 h-4" />
                     Perubahan profil berhasil disimpan!
                   </span>
                 ) : savedError ? (
-                  <span className="text-xs text-destructive font-semibold">{savedError}</span>
+                  <span className="text-xs text-destructive font-medium">{savedError}</span>
                 ) : (
-                  <span className="text-xs text-muted-foreground">Data disinkronisasi ke server kelurahan</span>
+                  <span className="text-xs text-muted-foreground font-mono text-[11px]">Data disinkronisasi ke server kelurahan</span>
                 )}
 
-                <Button type="submit" className="rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-bold px-5">
+                <Button type="submit" className="rounded-md bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-medium px-4 h-9 shadow-xs">
                   Simpan Perubahan
                 </Button>
               </div>
@@ -264,34 +263,34 @@ export function ProfileContent() {
         </TabsContent>
 
         {/* TAB 2: UBAH PASSWORD */}
-        <TabsContent value="security" className="mt-4">
-          <Card className="p-6 rounded-2xl border border-border/80 shadow-sm">
-            <div className="mb-5 pb-3 border-b border-border/70">
-              <h3 className="text-base font-bold text-foreground">Keamanan & Kata Sandi</h3>
+        <TabsContent value="security" className="mt-3">
+          <Card className="p-5 rounded-md border border-border bg-card shadow-2xs">
+            <div className="mb-4 pb-3 border-b border-border">
+              <h3 className="text-sm font-semibold text-foreground">Keamanan &amp; Kata Sandi</h3>
               <p className="text-xs text-muted-foreground">Pastikan kata sandi Anda kuat untuk menjaga kerahasiaan arsip warga.</p>
             </div>
 
-            <form onSubmit={handleSavePassword} className="space-y-4 max-w-md">
+            <form onSubmit={handleSavePassword} className="space-y-3.5 max-w-md">
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Kata Sandi Saat Ini</Label>
+                <Label className="text-xs font-medium">Kata Sandi Saat Ini</Label>
                 <Input
                   type="password"
                   value={passwordForm.current}
                   onChange={(e) => setPasswordForm({ ...passwordForm, current: e.target.value })}
                   placeholder="••••••••"
-                  className="rounded-xl text-xs sm:text-sm"
+                  className="rounded-md text-xs sm:text-sm"
                   required
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Kata Sandi Baru</Label>
+                <Label className="text-xs font-medium">Kata Sandi Baru</Label>
                 <Input
                   type="password"
                   value={passwordForm.newPass}
                   onChange={(e) => setPasswordForm({ ...passwordForm, newPass: e.target.value })}
                   placeholder="Minimal 8 karakter"
-                  className="rounded-xl text-xs sm:text-sm"
+                  className="rounded-md text-xs sm:text-sm"
                   required
                 />
               </div>
@@ -319,7 +318,7 @@ export function ProfileContent() {
                   <p className="text-xs text-destructive font-semibold mb-3">{passwordError}</p>
                 )}
 
-                <Button type="submit" className="rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-bold">
+                <Button type="submit" className="rounded-md bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-medium h-9 px-4 shadow-xs">
                   Perbarui Kata Sandi
                 </Button>
               </div>

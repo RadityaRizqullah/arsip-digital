@@ -43,29 +43,29 @@ export default function LogoutPage() {
         />
 
         <div className="flex items-center justify-center min-h-[calc(100vh-220px)]">
-          <Card className="p-8 max-w-md w-full text-center space-y-6 rounded-3xl border border-border/80 shadow-lg">
+          <Card className="p-6 max-w-sm w-full text-center space-y-5 rounded-md border border-border bg-card shadow-2xs">
             <div className="flex justify-center">
-              <div className="w-16 h-16 rounded-2xl bg-destructive/10 text-destructive flex items-center justify-center ring-4 ring-destructive/10">
-                <LogOut className="w-8 h-8" />
+              <div className="w-12 h-12 rounded-md bg-destructive/10 text-destructive flex items-center justify-center border border-destructive/20">
+                <LogOut className="w-6 h-6" />
               </div>
             </div>
-            <div className="space-y-1.5">
-              <h2 className="text-xl font-bold text-foreground">Keluar dari E-Arsip?</h2>
+            <div className="space-y-1">
+              <h2 className="text-base font-bold text-foreground">Konfirmasi Keluar</h2>
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Anda akan mengakhiri sesi kerja sebagai{" "}
-                <strong>{userName ?? "..."}</strong>. Pastikan tidak ada berkas scan yang belum selesai diunggah.
+                <strong className="text-foreground">{userName ?? "Pegawai"}</strong>. Seluruh sesi aman akan ditutup.
               </p>
             </div>
-            <div className="flex gap-3 pt-2">
+            <div className="flex gap-2.5 pt-1">
               <Button
                 variant="outline"
-                className="flex-1 rounded-xl text-xs bg-card hover:bg-secondary"
+                className="flex-1 rounded-md text-xs bg-card hover:bg-secondary h-9"
                 onClick={() => router.back()}
               >
                 Batal
               </Button>
               <Button
-                className="flex-1 rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90 text-xs font-bold"
+                className="flex-1 rounded-md bg-destructive text-destructive-foreground hover:bg-destructive/90 text-xs font-medium h-9"
                 onClick={handleLogout}
                 disabled={isLoggingOut}
               >

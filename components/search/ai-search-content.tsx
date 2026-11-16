@@ -131,17 +131,17 @@ export function AiSearchContent() {
   return (
     <div className="space-y-5">
       {/* AI Search Engine Banner */}
-      <Card className="p-6 rounded-3xl border border-primary/20 bg-gradient-to-br from-card via-primary/5 to-card shadow-sm">
-        <div className="max-w-3xl mx-auto text-center space-y-3">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold">
+      <Card className="p-5 sm:p-6 rounded-md border border-border bg-card shadow-2xs">
+        <div className="max-w-2xl mx-auto text-center space-y-2.5">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-primary/10 text-primary text-xs font-medium font-mono">
             <Sparkles className="w-3.5 h-3.5" />
-            Pencarian Bahasa Alami (Natural Language Semantic Search)
+            Pencarian Bahasa Alami (Semantic Search)
           </div>
-          <h2 className="text-xl md:text-2xl font-bold text-foreground">
-            Cari Arsip Seperti Berbicara dengan Petugas
+          <h2 className="text-base sm:text-lg font-bold text-foreground tracking-tight">
+            Penelusuran Arsip Cerdas Berbasis Konteks
           </h2>
-          <p className="text-xs md:text-sm text-muted-foreground">
-            Ketik pertanyaan atau kata kunci bebas. Sistem AI memahami makna konteks, isi dokumen scan OCR, nama warga, dan nomor surat.
+          <p className="text-xs text-muted-foreground leading-normal">
+            Ketik kata kunci bebas atau pertanyaan. Sistem AI mencari makna semantik dari hasil scan OCR, nama pemohon, perihal surat, dan kode klasifikasi.
           </p>
 
           {/* Search Bar */}
@@ -150,19 +150,19 @@ export function AiSearchContent() {
               e.preventDefault()
               handleSearch()
             }}
-            className="relative mt-4 flex items-center shadow-lg rounded-2xl overflow-hidden border border-primary/30 bg-background focus-within:ring-2 focus-within:ring-primary/20"
+            className="relative mt-3 flex items-center rounded-md overflow-hidden border border-border bg-background focus-within:ring-1 focus-within:ring-primary shadow-xs"
           >
-            <Search className="absolute left-4 w-5 h-5 text-muted-foreground" />
+            <Search className="absolute left-3 w-4 h-4 text-muted-foreground" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Ketik query: misal 'surat domisili tahun 2025' atau 'usaha pak hendra rw 07'..."
-              className="pl-12 pr-28 h-12 text-sm sm:text-base border-0 focus-visible:ring-0 rounded-2xl bg-transparent"
+              placeholder="Contoh: surat domisili usaha rw 07, skck pak hendra..."
+              className="pl-9 pr-24 h-10 text-xs sm:text-sm border-0 focus-visible:ring-0 rounded-md bg-transparent"
             />
             <Button
               type="submit"
               disabled={isSearching || !query.trim()}
-              className="absolute right-1.5 h-9 px-4 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 font-semibold text-xs gap-1.5"
+              className="absolute right-1.5 h-7 px-3 rounded bg-primary text-primary-foreground hover:bg-primary/90 font-medium text-xs gap-1.5"
             >
               {isSearching ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -174,12 +174,12 @@ export function AiSearchContent() {
           </form>
 
           {/* Suggested Queries */}
-          <div className="flex flex-wrap justify-center gap-2 pt-2">
+          <div className="flex flex-wrap justify-center gap-1.5 pt-2">
             {SUGGESTED_QUERIES.map((sq) => (
               <button
                 key={sq}
                 onClick={() => handleSearch(sq)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-muted/60 hover:bg-primary/10 hover:text-primary border border-border/60 hover:border-primary/30 text-[11px] text-muted-foreground font-medium transition-colors"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-secondary hover:bg-muted border border-border/60 text-[11px] text-muted-foreground hover:text-foreground font-medium transition-colors"
               >
                 <Lightbulb className="w-3 h-3 shrink-0" />
                 {sq}
@@ -191,32 +191,32 @@ export function AiSearchContent() {
 
       {/* How It Works — shown before first search */}
       {!hasSearched && !isSearching && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {[
             {
               icon: Bot,
-              title: "Semantik Vektor AI",
-              desc: "Embedding dari model nvidia/nemotron-3-embed-1b mengubah teks jadi vektor 2048 dimensi.",
+              title: "Semantik Vektor",
+              desc: "Model embedding mengubah teks naskah dinas menjadi representasi vektor numerik berdimensi tinggi.",
             },
             {
               icon: DatabaseZap,
-              title: "pgvector Similarity",
-              desc: "Pencarian cosine similarity pada PostgreSQL + pgvector menemukan dokumen paling relevan.",
+              title: "PostgreSQL pgvector",
+              desc: "Pencarian kemiripan kosinus (cosine similarity) mengekstrak dokumen dengan relevansi kontekstual terbaik.",
             },
             {
               icon: CheckCircle2,
-              title: "Skor Relevansi Nyata",
-              desc: "Setiap dokumen mendapat skor kemiripan semantik, bukan sekedar keyword matching.",
+              title: "Skor Relevansi Terukur",
+              desc: "Tiap dokumen terarsip diberi peringkat persentase kemiripan yang akurat dan dapat diverifikasi.",
             },
           ].map(({ icon: Icon, title, desc }) => (
             <Card
               key={title}
-              className="p-4 rounded-2xl border border-border/60 bg-card space-y-2"
+              className="p-3.5 rounded-md border border-border bg-card space-y-1.5 shadow-2xs"
             >
-              <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-                <Icon className="w-4 h-4" />
+              <div className="w-7 h-7 rounded bg-secondary text-primary flex items-center justify-center border border-border/50">
+                <Icon className="w-3.5 h-3.5" />
               </div>
-              <h4 className="text-xs font-bold text-foreground">{title}</h4>
+              <h4 className="text-xs font-semibold text-foreground">{title}</h4>
               <p className="text-[11px] leading-relaxed text-muted-foreground">{desc}</p>
             </Card>
           ))}
@@ -225,22 +225,21 @@ export function AiSearchContent() {
 
       {/* Loading State */}
       {isSearching && (
-        <Card className="p-10 rounded-2xl border border-border/60 shadow-sm text-center space-y-3">
-          <Loader2 className="w-10 h-10 text-primary animate-spin mx-auto" />
-          <p className="text-sm font-semibold text-foreground">
-            Membuat embedding dan melakukan pencarian semantik...
+        <Card className="p-8 rounded-md border border-border text-center space-y-2 shadow-2xs">
+          <Loader2 className="w-8 h-8 text-primary animate-spin mx-auto" />
+          <p className="text-xs font-semibold text-foreground">
+            Menjalankan pencarian semantik vektor...
           </p>
-          <p className="text-xs text-muted-foreground">
-            Mencocokkan vektor query &ldquo;{activeQuery}&rdquo; dengan {" "}
-            dokumen di database
+          <p className="text-[11px] text-muted-foreground font-mono">
+            Mencocokkan query &ldquo;{activeQuery}&rdquo; dengan pangkalan data arsip
           </p>
         </Card>
       )}
 
       {/* Error State */}
       {searchError && !isSearching && (
-        <Card className="p-5 rounded-2xl border border-destructive/20 bg-destructive/5 space-y-2">
-          <div className="flex items-center gap-2 text-destructive font-semibold text-sm">
+        <Card className="p-4 rounded-md border border-destructive/20 bg-destructive/5 space-y-2">
+          <div className="flex items-center gap-2 text-destructive font-semibold text-xs">
             <AlertCircle className="w-4 h-4" />
             Pencarian Gagal
           </div>
@@ -274,7 +273,7 @@ export function AiSearchContent() {
               <select
                 value={filterYear}
                 onChange={(e) => setFilterYear(e.target.value)}
-                className="h-8 text-xs rounded-xl border border-border bg-card px-2.5 text-foreground font-medium"
+                className="h-8 text-xs rounded-md border border-border bg-card px-2.5 text-foreground font-medium"
               >
                 <option value="all">Semua Tahun</option>
                 {[2025, 2024, 2023, 2022].map((y) => (
@@ -287,7 +286,7 @@ export function AiSearchContent() {
               <select
                 value={filterCategory}
                 onChange={(e) => setFilterCategory(e.target.value)}
-                className="h-8 text-xs rounded-xl border border-border bg-card px-2.5 text-foreground font-medium"
+                className="h-8 text-xs rounded-md border border-border bg-card px-2.5 text-foreground font-medium"
               >
                 <option value="all">Semua Kategori</option>
                 {dbCategories.map((cat) => (
@@ -301,17 +300,17 @@ export function AiSearchContent() {
 
           {/* Empty state */}
           {results.length === 0 && (
-            <Card className="p-10 rounded-2xl border border-border/60 text-center space-y-3">
-              <HelpCircle className="w-10 h-10 text-muted-foreground mx-auto" />
-              <p className="text-sm font-semibold text-foreground">
-                Belum ada dokumen yang cocok
+            <Card className="p-8 rounded-md border border-border text-center space-y-2 shadow-2xs">
+              <HelpCircle className="w-8 h-8 text-muted-foreground mx-auto opacity-30" />
+              <p className="text-xs font-semibold text-foreground">
+                Tidak ada dokumen yang cocok
               </p>
               <p className="text-xs text-muted-foreground">
-                Coba kata kunci berbeda, atau upload dokumen terlebih dahulu agar dapat dicari.
+                Coba gunakan kata kunci berbeda, atau unggah berkas baru ke sistem.
               </p>
               <Link href="/upload">
-                <Button className="rounded-xl text-xs font-bold gap-1.5 mt-2">
-                  Upload Dokumen
+                <Button className="rounded-md text-xs font-medium gap-1.5 mt-2 h-8">
+                  Unggah Dokumen
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Button>
               </Link>
@@ -323,33 +322,33 @@ export function AiSearchContent() {
             {results.map((doc, idx) => (
               <Card
                 key={doc.id}
-                className="p-4 sm:p-5 rounded-2xl border border-border/80 shadow-sm hover:shadow-md hover:border-primary/40 transition-all duration-300 group"
+                className="p-4 rounded-md border border-border bg-card shadow-2xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors group"
               >
                 <div className="flex flex-col md:flex-row md:items-start justify-between gap-3">
                   {/* Left */}
                   <div className="space-y-2 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 font-mono">
                       <Badge
                         variant="outline"
-                        className="text-[10px] bg-muted/50 text-muted-foreground border-border/60 shrink-0"
+                        className="text-[10px] bg-secondary text-muted-foreground border-border shrink-0 rounded"
                       >
-                        <FileText className="w-3 h-3 mr-1" />
+                        <FileText className="w-2.5 h-2.5 mr-1" />
                         {doc.fileType ?? "PDF"}
                       </Badge>
                       <Badge
                         variant="outline"
-                        className="text-[10px] bg-primary/5 text-primary border-primary/20 shrink-0"
+                        className="text-[10px] bg-primary/10 text-primary border-primary/20 shrink-0 rounded font-sans font-medium"
                       >
                         {doc.category}
                       </Badge>
                       <Badge
                         variant="outline"
-                        className="text-[10px] bg-emerald-500/10 text-emerald-600 border-emerald-500/20 shrink-0"
+                        className="text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 shrink-0 rounded font-sans font-medium"
                       >
-                        <CheckCircle2 className="w-3 h-3 mr-1" />
+                        <CheckCircle2 className="w-2.5 h-2.5 mr-1" />
                         Terarsip
                       </Badge>
-                      <span className="text-[10px] text-muted-foreground font-mono shrink-0">
+                      <span className="text-[10px] text-muted-foreground shrink-0 tabular-nums">
                         #{String(idx + 1).padStart(2, "0")}
                       </span>
                     </div>
@@ -357,18 +356,18 @@ export function AiSearchContent() {
                     <div>
                       <Link
                         href={`/documents/${doc.id}`}
-                        className="text-base font-bold text-foreground group-hover:text-primary transition-colors hover:underline"
+                        className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors"
                       >
                         {doc.title}
                       </Link>
-                      <p className="text-xs text-muted-foreground mt-1">{doc.description}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">{doc.description}</p>
                     </div>
 
                     {doc.ocrSnippet && (
-                      <div className="p-2.5 rounded-xl bg-muted/50 border border-border/70 text-xs font-mono text-foreground/80 space-y-1">
-                        <div className="flex items-center gap-1.5 text-[10px] text-primary font-semibold font-sans">
+                      <div className="p-2.5 rounded-md bg-muted/40 border border-border text-xs font-mono text-foreground/80 space-y-1">
+                        <div className="flex items-center gap-1.5 text-[10px] text-primary font-medium font-sans">
                           <Zap className="w-3 h-3" />
-                          Cuplikan Teks Terdeteksi OCR:
+                          Cuplikan Teks OCR:
                         </div>
                         <p className="line-clamp-2 italic text-[11px] leading-relaxed">
                           &ldquo;{doc.ocrSnippet}&rdquo;
@@ -376,18 +375,18 @@ export function AiSearchContent() {
                       </div>
                     )}
 
-                    <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-muted-foreground">
                       <span>
-                        Pemohon: <strong className="text-foreground">{doc.applicantName}</strong>{" "}
+                        Pemohon: <strong className="text-foreground font-medium">{doc.applicantName}</strong>{" "}
                         ({doc.rtRw})
                       </span>
                       <span>·</span>
                       <span>
-                        Tanggal: <strong className="text-foreground">{doc.date}</strong>
+                        Tanggal: <strong className="text-foreground font-medium font-mono tabular-nums">{doc.date}</strong>
                       </span>
                       <span>·</span>
                       <span>
-                        Lokasi: <span className="font-mono">{doc.storageLocation}</span>
+                        Lokasi: <span className="font-mono text-[11px]">{doc.storageLocation}</span>
                       </span>
                     </div>
                   </div>
@@ -395,9 +394,9 @@ export function AiSearchContent() {
                   {/* Right: score + actions */}
                   <div className="flex md:flex-col items-center md:items-end justify-between md:justify-start gap-2 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-border/60">
                     <div
-                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold ${scoreColor(doc.similarityScore)}`}
+                      className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono font-semibold ${scoreColor(doc.similarityScore)}`}
                     >
-                      <Sparkles className="w-3.5 h-3.5" />
+                      <Sparkles className="w-3 h-3" />
                       {doc.similarityScore.toFixed(1)}% Relevan
                     </div>
 
@@ -405,20 +404,20 @@ export function AiSearchContent() {
                       <Button
                         asChild
                         size="sm"
-                        className="h-8 px-3 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-semibold"
+                        className="h-7 px-2.5 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-medium"
                       >
                         <Link href={`/documents/${doc.id}`}>
-                          <Eye className="w-3.5 h-3.5 mr-1" />
+                          <Eye className="w-3 h-3 mr-1" />
                           Lihat Berkas
                         </Link>
                       </Button>
                       <Button
                         variant="outline"
                         size="icon"
-                        className="h-8 w-8 rounded-xl border-border hover:bg-secondary"
+                        className="h-7 w-7 rounded-md border-border hover:bg-secondary"
                         title="Unduh Berkas"
                       >
-                        <Download className="w-3.5 h-3.5" />
+                        <Download className="w-3 h-3" />
                       </Button>
                     </div>
                   </div>

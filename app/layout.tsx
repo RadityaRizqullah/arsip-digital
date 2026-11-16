@@ -6,13 +6,22 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/toaster"
 import "./globals.css"
 
-const _geist = Geist({ subsets: ["latin"] })
-const _geistMono = Geist_Mono({ subsets: ["latin"] })
+const geistSans = Geist({
+  variable: "--font-geist-sans",
+  subsets: ["latin"],
+  display: "swap",
+})
+
+const geistMono = Geist_Mono({
+  variable: "--font-geist-mono",
+  subsets: ["latin"],
+  display: "swap",
+})
 
 export const metadata: Metadata = {
-  title: "E-Arsip Kelurahan Duren Tiga - Sistem Manajemen Arsip Digital",
-  description: "Platform digitalisasi, pencarian AI cerdas, dan pengelolaan arsip persuratan kelurahan",
-  generator: "v0.app",
+  title: "E-Arsip Kelurahan Duren Tiga - Tata Kelola Arsip Digital Terpadu",
+  description:
+    "Sistem digitalisasi arsip, penelusuran naskah dinas, dan pengarsipan elektronik Kelurahan Duren Tiga, Jakarta Selatan.",
   icons: {
     icon: [
       {
@@ -38,9 +47,14 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={`font-sans antialiased`}>
-        <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} storageKey="tasko-theme">
+    <html lang="id" suppressHydrationWarning>
+      <body className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased min-h-screen bg-background text-foreground`}>
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="light"
+          enableSystem={false}
+          storageKey="earsip-theme"
+        >
           {children}
           <Toaster />
         </ThemeProvider>

@@ -31,16 +31,13 @@ export function ArchiveAnalytics() {
   }
 
   return (
-    <Card
-      className="p-5 rounded-2xl border border-border/80 shadow-sm hover:shadow-md transition-all duration-300 animate-slide-in-up"
-      style={{ animationDelay: "500ms" }}
-    >
+    <Card className="p-5 border border-border/80 shadow-2xs bg-card">
       <div className="flex items-center justify-between mb-4">
         <div>
-          <h2 className="text-base md:text-lg font-bold text-foreground">Tren Digitalisasi Arsip</h2>
+          <h2 className="text-base font-semibold text-foreground">Tren Digitalisasi Arsip</h2>
           <p className="text-xs text-muted-foreground">Volume pengarsipan berkas 7 bulan terakhir</p>
         </div>
-        <div className="flex items-center gap-1.5 text-xs text-emerald-600 bg-emerald-500/10 px-2 py-1 rounded-lg font-semibold">
+        <div className="flex items-center gap-1.5 text-xs text-emerald-600 bg-emerald-500/10 px-2 py-1 rounded-md font-semibold">
           <TrendingUp className="w-3.5 h-3.5" />
           <span>+18.4% YoY</span>
         </div>

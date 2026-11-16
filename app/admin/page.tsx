@@ -44,20 +44,20 @@ function AdminDashboardSkeleton() {
     <div className="mt-4 md:mt-5 space-y-4 animate-pulse">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
         {[1, 2, 3, 4].map((i) => (
-          <Skeleton key={i} className="h-28 w-full rounded-2xl" />
+          <Skeleton key={i} className="h-28 w-full rounded-md" />
         ))}
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2">
-          <Skeleton className="h-80 w-full rounded-2xl" />
+          <Skeleton className="h-80 w-full rounded-md" />
         </div>
-        <Skeleton className="h-80 w-full rounded-2xl" />
+        <Skeleton className="h-80 w-full rounded-md" />
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2">
-          <Skeleton className="h-64 w-full rounded-2xl" />
+          <Skeleton className="h-64 w-full rounded-md" />
         </div>
-        <Skeleton className="h-64 w-full rounded-2xl" />
+        <Skeleton className="h-64 w-full rounded-md" />
       </div>
     </div>
   )
@@ -162,7 +162,7 @@ export default function AdminDashboardPage() {
           actions={
             <Button
               asChild
-              className="w-full sm:w-auto h-9 text-xs sm:text-sm bg-primary text-primary-foreground hover:bg-primary/90 transition-all duration-300 hover:shadow-lg hover:shadow-primary/30 rounded-xl gap-1.5"
+              className="w-full sm:w-auto h-9 text-xs sm:text-sm bg-primary text-primary-foreground hover:bg-primary/90 transition-colors rounded-md shadow-xs gap-1.5"
             >
               <Link href="/admin/upload">
                 <UploadCloud className="w-4 h-4" />
@@ -173,7 +173,7 @@ export default function AdminDashboardPage() {
         />
 
         {error ? (
-          <div className="mt-4 p-5 rounded-2xl bg-destructive/10 border border-destructive/20 text-destructive flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="mt-4 p-4 rounded-md bg-destructive/5 border border-destructive/20 text-destructive flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs sm:text-sm">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
@@ -182,7 +182,7 @@ export default function AdminDashboardPage() {
               variant="outline"
               size="sm"
               onClick={loadStats}
-              className="text-xs border-destructive/30 hover:bg-destructive/15 gap-1.5 shrink-0"
+              className="text-xs border-destructive/30 hover:bg-destructive/10 gap-1.5 shrink-0 rounded-md"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               Coba Lagi

@@ -313,7 +313,7 @@ export default function AdminTrashPage() {
               <Button
                 variant="destructive"
                 onClick={() => setIsEmptyTrashOpen(true)}
-                className="h-9 text-xs sm:text-sm rounded-xl gap-1.5 shadow-xs"
+                className="h-9 text-xs sm:text-sm gap-1.5 shadow-2xs"
               >
                 <Flame className="w-4 h-4" />
                 Kosongkan Karantina ({activeQuarantineCount})
@@ -323,7 +323,7 @@ export default function AdminTrashPage() {
         />
 
         {/* Notice Card */}
-        <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 mb-5 flex items-start gap-3">
+        <div className="p-3.5 rounded-md bg-amber-500/10 border border-amber-500/20 mb-5 flex items-start gap-3">
           <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <div className="text-xs space-y-0.5">
             <p className="font-bold text-amber-900 dark:text-amber-200">
@@ -336,7 +336,7 @@ export default function AdminTrashPage() {
         </div>
 
         {/* Tabs & Search Filter */}
-        <Card className="border border-border/80 shadow-xs bg-card mb-5">
+        <Card className="border border-border/80 shadow-2xs bg-card mb-5">
           <CardContent className="p-3 sm:p-4 space-y-3">
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
               <Tabs
@@ -369,13 +369,13 @@ export default function AdminTrashPage() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Cari arsip, nomor surat, alasan, atau petugas..."
-                  className="pl-9 pr-4 h-9 bg-background border-border rounded-xl text-xs sm:text-sm"
+                  className="pl-9 pr-4 h-9 bg-background border-border text-xs sm:text-sm"
                 />
               </div>
             </div>
 
             {counts.pending > 0 && (
-              <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-2.5 flex items-center gap-2">
+              <div className="bg-amber-500/10 border border-amber-500/20 rounded-md p-2.5 flex items-center gap-2">
                 <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                 <p className="text-xs text-foreground">
                   <strong className="font-semibold">{counts.pending} permohonan penghapusan</strong> menunggu keputusan persetujuan Anda.
@@ -386,7 +386,7 @@ export default function AdminTrashPage() {
         </Card>
 
         {/* Document List Card */}
-        <Card className="border border-border/80 shadow-xs bg-card">
+        <Card className="border border-border/80 shadow-2xs bg-card">
           <CardContent className="p-0">
             {loading ? (
               <div className="py-16 text-center text-xs text-muted-foreground">Memuat data arsip terhapus...</div>
@@ -469,7 +469,7 @@ export default function AdminTrashPage() {
                             <Button
                               variant="outline"
                               size="sm"
-                              className="h-8 text-xs border-emerald-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 rounded-xl gap-1"
+                              className="h-8 text-xs border-emerald-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 gap-1"
                               onClick={() => {
                                 setRejectTarget(doc)
                                 setRejectReason("")
@@ -480,14 +480,14 @@ export default function AdminTrashPage() {
                             <Button
                               variant="destructive"
                               size="sm"
-                              className="h-8 text-xs rounded-xl gap-1"
+                              className="h-8 text-xs gap-1"
                               onClick={() => setApproveTarget(doc)}
                             >
                               <Trash2 className="w-3.5 h-3.5" /> Setujui Hapus Permanen
                             </Button>
                           </>
                         ) : doc.isCompleted ? (
-                          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-muted border border-border/60 text-[11px] text-muted-foreground">
+                          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-muted border border-border/60 text-[11px] text-muted-foreground">
                             <ShieldCheck className="w-3.5 h-3.5 text-muted-foreground" />
                             <span>Arsip Dimusnahkan (Read-only)</span>
                           </div>
@@ -496,7 +496,7 @@ export default function AdminTrashPage() {
                             <Button
                               variant="outline"
                               size="sm"
-                              className="h-8 text-xs border-emerald-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 rounded-xl gap-1"
+                              className="h-8 text-xs border-emerald-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 gap-1"
                               onClick={() => setRestoreTarget(doc)}
                             >
                               <RotateCcw className="w-3.5 h-3.5" /> Pulihkan
@@ -504,7 +504,7 @@ export default function AdminTrashPage() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="h-8 text-xs text-destructive hover:bg-destructive/10 rounded-xl gap-1"
+                              className="h-8 text-xs text-destructive hover:bg-destructive/10 gap-1"
                               onClick={() => setPermanentTarget(doc)}
                             >
                               <Trash2 className="w-3.5 h-3.5" /> Hapus Permanen
@@ -515,7 +515,7 @@ export default function AdminTrashPage() {
                     </div>
 
                     {/* Reason Box */}
-                    <div className="bg-muted/40 rounded-xl p-3 border border-border/50 text-xs mb-3">
+                    <div className="bg-muted/40 rounded-md p-3 border border-border/50 text-xs mb-3">
                       <div className="flex items-center justify-between mb-1">
                         <span className="font-semibold text-muted-foreground text-[11px]">
                           {doc.hasPendingRequest
@@ -564,9 +564,9 @@ export default function AdminTrashPage() {
 
         {/* Restore Dialog */}
         <Dialog open={!!restoreTarget} onOpenChange={(open) => !open && setRestoreTarget(null)}>
-          <DialogContent className="sm:max-w-md rounded-2xl">
+          <DialogContent className="sm:max-w-md">
             <DialogHeader>
-              <DialogTitle className="text-base font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
+              <DialogTitle className="text-base font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
                 <RotateCcw className="w-5 h-5" /> Pulihkan Dokumen Arsip?
               </DialogTitle>
               <DialogDescription className="text-xs">
@@ -576,16 +576,16 @@ export default function AdminTrashPage() {
 
             {restoreTarget && (
               <div className="space-y-3 pt-2 text-xs">
-                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-foreground">
-                  <p className="font-bold text-xs">{restoreTarget.title}</p>
+                <div className="p-3 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-foreground">
+                  <p className="font-semibold text-xs">{restoreTarget.title}</p>
                   <p className="text-[11px] font-mono text-muted-foreground mt-0.5">{restoreTarget.documentNumber}</p>
                 </div>
 
                 <DialogFooter className="pt-2 gap-2">
-                  <Button variant="outline" size="sm" onClick={() => setRestoreTarget(null)} className="rounded-xl text-xs">
+                  <Button variant="outline" size="sm" onClick={() => setRestoreTarget(null)} className="text-xs">
                     Batal
                   </Button>
-                  <Button size="sm" onClick={handleRestore} className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs gap-1.5">
+                  <Button size="sm" onClick={handleRestore} className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5">
                     <RotateCcw className="w-3.5 h-3.5" /> Ya, Pulihkan Sekarang
                   </Button>
                 </DialogFooter>
@@ -596,9 +596,9 @@ export default function AdminTrashPage() {
 
         {/* Permanent Delete Dialog (for quarantined documents) */}
         <Dialog open={!!permanentTarget} onOpenChange={(open) => !open && setPermanentTarget(null)}>
-          <DialogContent className="sm:max-w-md rounded-2xl">
+          <DialogContent className="sm:max-w-md">
             <DialogHeader>
-              <DialogTitle className="text-base font-bold text-destructive flex items-center gap-2">
+              <DialogTitle className="text-base font-semibold text-destructive flex items-center gap-2">
                 <AlertTriangle className="w-5 h-5" /> Hapus Permanen Dokumen Ini?
               </DialogTitle>
               <DialogDescription className="text-xs">
@@ -608,16 +608,16 @@ export default function AdminTrashPage() {
 
             {permanentTarget && (
               <div className="space-y-3 pt-2 text-xs">
-                <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-foreground">
-                  <p className="font-bold text-xs">{permanentTarget.title}</p>
+                <div className="p-3 rounded-md bg-destructive/10 border border-destructive/20 text-foreground">
+                  <p className="font-semibold text-xs">{permanentTarget.title}</p>
                   <p className="text-[11px] font-mono text-muted-foreground mt-0.5">{permanentTarget.documentNumber}</p>
                 </div>
 
                 <DialogFooter className="pt-2 gap-2">
-                  <Button variant="outline" size="sm" onClick={() => setPermanentTarget(null)} className="rounded-xl text-xs">
+                  <Button variant="outline" size="sm" onClick={() => setPermanentTarget(null)} className="text-xs">
                     Batal
                   </Button>
-                  <Button variant="destructive" size="sm" onClick={handlePermanentDelete} className="rounded-xl text-xs gap-1.5">
+                  <Button variant="destructive" size="sm" onClick={handlePermanentDelete} className="text-xs gap-1.5">
                     <Trash2 className="w-3.5 h-3.5" /> Ya, Hapus Permanen
                   </Button>
                 </DialogFooter>
@@ -628,9 +628,9 @@ export default function AdminTrashPage() {
 
         {/* Empty Trash Dialog */}
         <Dialog open={isEmptyTrashOpen} onOpenChange={setIsEmptyTrashOpen}>
-          <DialogContent className="sm:max-w-md rounded-2xl">
+          <DialogContent className="sm:max-w-md">
             <DialogHeader>
-              <DialogTitle className="text-base font-bold text-destructive flex items-center gap-2">
+              <DialogTitle className="text-base font-semibold text-destructive flex items-center gap-2">
                 <Flame className="w-5 h-5" /> Kosongkan Seluruh Tempat Sampah Karantina?
               </DialogTitle>
               <DialogDescription className="text-xs">
@@ -639,10 +639,10 @@ export default function AdminTrashPage() {
             </DialogHeader>
 
             <DialogFooter className="pt-3 gap-2">
-              <Button variant="outline" size="sm" onClick={() => setIsEmptyTrashOpen(false)} className="rounded-xl text-xs">
+              <Button variant="outline" size="sm" onClick={() => setIsEmptyTrashOpen(false)} className="text-xs">
                 Batal
               </Button>
-              <Button variant="destructive" size="sm" onClick={handleEmptyTrash} className="rounded-xl text-xs gap-1.5">
+              <Button variant="destructive" size="sm" onClick={handleEmptyTrash} className="text-xs gap-1.5">
                 <Flame className="w-3.5 h-3.5" /> Hapus Semua Sekarang
               </Button>
             </DialogFooter>
@@ -651,15 +651,15 @@ export default function AdminTrashPage() {
 
         {/* Approve Deletion Dialog */}
         <Dialog open={!!approveTarget} onOpenChange={(open) => !open && setApproveTarget(null)}>
-          <DialogContent className="max-w-md rounded-2xl">
+          <DialogContent className="max-w-md">
             <DialogHeader>
               <div className="w-10 h-10 rounded-full bg-destructive/10 text-destructive flex items-center justify-center mb-2">
                 <AlertTriangle className="w-5 h-5" />
               </div>
-              <DialogTitle className="text-destructive">Persetujuan Pemusnahan Permanen</DialogTitle>
+              <DialogTitle className="text-destructive font-semibold">Persetujuan Pemusnahan Permanen</DialogTitle>
               <div className="space-y-2 pt-2 text-sm text-muted-foreground">
                 <p>Anda akan menyetujui pemusnahan berkas arsip:</p>
-                <div className="p-3 bg-muted rounded-xl text-xs font-mono space-y-1">
+                <div className="p-3 bg-muted rounded-md text-xs font-mono space-y-1">
                   <div><strong>Judul:</strong> {approveTarget?.title}</div>
                   <div><strong>Nomor:</strong> {approveTarget?.documentNumber || "-"}</div>
                   <div><strong>Alasan:</strong> {approveTarget?.deletionRequest?.reason}</div>
@@ -683,12 +683,12 @@ export default function AdminTrashPage() {
 
         {/* Reject Dialog */}
         <Dialog open={!!rejectTarget} onOpenChange={(open) => !open && setRejectTarget(null)}>
-          <DialogContent className="max-w-md rounded-2xl">
+          <DialogContent className="max-w-md">
             <DialogHeader>
               <div className="w-10 h-10 rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center mb-2">
                 <RotateCcw className="w-5 h-5" />
               </div>
-              <DialogTitle>Tolak Permohonan & Pulihkan Arsip</DialogTitle>
+              <DialogTitle className="font-semibold">Tolak Permohonan & Pulihkan Arsip</DialogTitle>
               <DialogDescription className="text-sm">
                 Permohonan penghapusan dokumen "{rejectTarget?.title}" akan ditolak dan dokumen dipulihkan ke status aktif.
               </DialogDescription>
@@ -702,7 +702,7 @@ export default function AdminTrashPage() {
                 onChange={(e) => setRejectReason(e.target.value)}
                 placeholder="Contoh: Dokumen masih sah dan dibutuhkan untuk keperluan administrasi..."
                 rows={3}
-                className="text-xs rounded-xl"
+                className="text-xs"
               />
             </div>
             <DialogFooter className="gap-2 sm:gap-0">

@@ -312,7 +312,7 @@ export function ScanDialog({ open, onOpenChange, onComplete }: ScanDialogProps) 
   // ── Render ───────────────────────────────────────────────────────────────
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={`${step === "review" ? "sm:max-w-2xl" : "sm:max-w-md"} rounded-2xl transition-all`}>
+      <DialogContent className={step === "review" ? "sm:max-w-2xl" : "sm:max-w-md"}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
             <Camera className="w-4 h-4 text-primary" />

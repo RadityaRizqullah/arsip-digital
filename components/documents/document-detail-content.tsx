@@ -164,10 +164,10 @@ export function DocumentDetailContent({ document: doc }: DocumentDetailContentPr
       )}
 
       <div className="grid lg:grid-cols-3 gap-4">
-        <Card className="lg:col-span-2 overflow-hidden rounded-2xl">
-          <div className="p-4 border-b font-semibold flex items-center gap-2">
-            <FileText className="w-5 h-5 text-primary" />
-            Preview Dokumen
+        <Card className="lg:col-span-2 overflow-hidden rounded-md border border-border shadow-2xs">
+          <div className="p-3.5 border-b font-medium text-sm flex items-center gap-2">
+            <FileText className="w-4 h-4 text-primary" />
+            Pratinjau Dokumen
           </div>
           <div className="bg-muted/30 min-h-[500px] flex items-center justify-center">
             {fileUrl ? (
@@ -186,14 +186,14 @@ export function DocumentDetailContent({ document: doc }: DocumentDetailContentPr
               )
             ) : (
               <div className="text-center text-muted-foreground">
-                <FileText className="w-10 h-10 mx-auto mb-3" />
-                File belum tersedia
+                <FileText className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                <p className="text-xs">Berkas digital belum tersedia</p>
               </div>
             )}
           </div>
         </Card>
 
-        <Card className="p-5 rounded-2xl space-y-4">
+        <Card className="p-4 rounded-md border border-border shadow-2xs space-y-4">
           <div>
             <p className="text-xs text-muted-foreground">Status</p>
             <div className="flex gap-2 mt-1">
