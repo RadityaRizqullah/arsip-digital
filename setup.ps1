@@ -1,63 +1,59 @@
-# =============================================================================
-# Arsip Digital — One-command setup (Windows, PowerShell)
-# =============================================================================
-# Called by setup.bat. Do not run directly (needs the bat's PAUSE on exit).
-# =============================================================================
-
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-# ── Helpers ──────────────────────────────────────────────────────────────────
-
 function Write-Header([string]$msg) {
     Write-Host ""
-    Write-Host "══════════════════════════════════════════════" -ForegroundColor Cyan
+    Write-Host "==============================================" -ForegroundColor Cyan
     Write-Host "  $msg" -ForegroundColor Cyan
-    Write-Host "══════════════════════════════════════════════" -ForegroundColor Cyan
+    Write-Host "==============================================" -ForegroundColor Cyan
 }
 
 function Write-Step([string]$msg) {
     Write-Host ""
-    Write-Host "▶ $msg" -ForegroundColor Yellow
+    Write-Host "> $msg" -ForegroundColor Yellow
 }
 
 function Write-OK([string]$msg) {
-    Write-Host "  ✔ $msg" -ForegroundColor Green
+    Write-Host "  OK  $msg" -ForegroundColor Green
 }
 
 function Write-Warn([string]$msg) {
-    Write-Host "  ⚠ $msg" -ForegroundColor Magenta
+    Write-Host "  WARN  $msg" -ForegroundColor Magenta
 }
 
 function Write-Fail([string]$msg) {
-    Write-Host "  ✖ $msg" -ForegroundColor Red
+    Write-Host "  FAIL  $msg" -ForegroundColor Red
 }
 
 $Root = $PSScriptRoot
 
-# ── 1. Prerequisites check ───────────────────────────────────────────────────
+# -- 1. Prerequisites ---------------------------------------------------------
 
 Write-Header "Checking prerequisites"
 
-# Python 3.12
 Write-Step "Python 3.12"
+$PythonExe = $null
 try {
     $pyVer = & python --version 2>&1
     if ($pyVer -match "3\.12") {
         Write-OK "Found: $pyVer"
         $PythonExe = "python"
-    } else {
-        # Try py launcher for 3.12
+    }
+} catch { }
+
+if ($null -eq $PythonExe) {
+    try {
         $pyVer = & py -3.12 --version 2>&1
         Write-OK "Found via py launcher: $pyVer"
-        $PythonExe = "py -3.12"
-    }
-} catch {
+        $PythonExe = "py312"
+    } catch { }
+}
+
+if ($null -eq $PythonExe) {
     Write-Fail "Python 3.12 not found. Install from https://python.org/downloads and re-run."
     exit 1
 }
 
-# Node.js
 Write-Step "Node.js"
 try {
     $nodeVer = & node --version 2>&1
@@ -67,25 +63,26 @@ try {
     exit 1
 }
 
-# npm (for pnpm bootstrap)
 Write-Step "npm"
 try {
     $npmVer = & npm --version 2>&1
     Write-OK "Found: npm $npmVer"
 } catch {
-    Write-Fail "npm not found (should come with Node.js). Re-install Node.js."
+    Write-Fail "npm not found. Re-install Node.js."
     exit 1
 }
 
-# ── 2. pnpm ──────────────────────────────────────────────────────────────────
+# -- 2. pnpm ------------------------------------------------------------------
 
 Write-Header "pnpm"
 
 $pnpmFound = $false
 try {
     $pnpmVer = & pnpm --version 2>&1
-    Write-OK "Already installed: pnpm $pnpmVer"
-    $pnpmFound = $true
+    if ($LASTEXITCODE -eq 0) {
+        Write-OK "Already installed: pnpm $pnpmVer"
+        $pnpmFound = $true
+    }
 } catch { }
 
 if (-not $pnpmFound) {
@@ -94,7 +91,7 @@ if (-not $pnpmFound) {
     Write-OK "pnpm installed"
 }
 
-# ── 3. .env ───────────────────────────────────────────────────────────────────
+# -- 3. .env ------------------------------------------------------------------
 
 Write-Header ".env configuration"
 
@@ -102,61 +99,59 @@ $envFile    = Join-Path $Root ".env"
 $envExample = Join-Path $Root ".env.example"
 
 if (Test-Path $envFile) {
-    Write-OK ".env already exists — skipping copy (existing values preserved)"
+    Write-OK ".env already exists - skipping copy (existing values preserved)"
 } else {
     Copy-Item $envExample $envFile
-    Write-OK "Copied .env.example → .env"
+    Write-OK "Copied .env.example -> .env"
     Write-Warn "Open .env and fill in DATABASE_URL and AI_API_KEY before first use."
 }
 
-# ── 4. PostgreSQL connectivity check ─────────────────────────────────────────
+# -- 4. PostgreSQL check ------------------------------------------------------
 
 Write-Header "PostgreSQL check"
 
-# Parse DATABASE_URL from .env
 $dbUrl = ""
-foreach ($line in Get-Content $envFile) {
-    if ($line -match '^\s*DATABASE_URL\s*=\s*"?([^"]+)"?') {
-        $dbUrl = $Matches[1]
+foreach ($line in (Get-Content $envFile)) {
+    if ($line -match '^\s*DATABASE_URL\s*=\s*"?([^"#]+)"?\s*$') {
+        $dbUrl = $Matches[1].Trim()
         break
     }
 }
 
 if ($dbUrl -eq "") {
-    Write-Warn "DATABASE_URL not set in .env — skipping DB check."
+    Write-Warn "DATABASE_URL not set in .env - skipping DB check."
 } else {
-    # Extract host:port
     if ($dbUrl -match '@([^:/]+):(\d+)/') {
         $dbHost = $Matches[1]
         $dbPort = [int]$Matches[2]
         Write-Step "Connecting to ${dbHost}:${dbPort}..."
         try {
             $tcp = New-Object System.Net.Sockets.TcpClient
-            $result = $tcp.BeginConnect($dbHost, $dbPort, $null, $null)
-            $connected = $result.AsyncWaitHandle.WaitOne(3000)
+            $async = $tcp.BeginConnect($dbHost, $dbPort, $null, $null)
+            $ok = $async.AsyncWaitHandle.WaitOne(3000)
             $tcp.Close()
-            if ($connected) {
+            if ($ok) {
                 Write-OK "PostgreSQL reachable at ${dbHost}:${dbPort}"
             } else {
                 throw "timeout"
             }
         } catch {
             Write-Warn "Cannot reach PostgreSQL at ${dbHost}:${dbPort}."
-            Write-Warn "Make sure PostgreSQL is running and DATABASE_URL in .env is correct."
-            Write-Warn "Setup will continue — Prisma migrate may fail until DB is available."
+            Write-Warn "Ensure PostgreSQL is running and DATABASE_URL in .env is correct."
+            Write-Warn "Setup continues - prisma migrate may fail until DB is available."
         }
     } else {
-        Write-Warn "Could not parse host/port from DATABASE_URL — skipping DB check."
+        Write-Warn "Could not parse host/port from DATABASE_URL - skipping DB check."
     }
 }
 
-# ── 5. Node.js dependencies ───────────────────────────────────────────────────
+# -- 5. Node.js dependencies --------------------------------------------------
 
 Write-Header "Node.js dependencies"
 
 $nmDir = Join-Path $Root "node_modules"
 if (Test-Path $nmDir) {
-    Write-OK "node_modules exists — skipping pnpm install"
+    Write-OK "node_modules exists - skipping pnpm install"
 } else {
     Write-Step "Running pnpm install..."
     Push-Location $Root
@@ -165,7 +160,7 @@ if (Test-Path $nmDir) {
     Write-OK "pnpm install done"
 }
 
-# ── 6. Prisma migrate deploy ──────────────────────────────────────────────────
+# -- 6. Prisma migrations -----------------------------------------------------
 
 Write-Header "Prisma migrations"
 
@@ -175,12 +170,12 @@ try {
     & pnpm prisma migrate deploy
     Write-OK "Migrations applied"
 } catch {
-    Write-Warn "prisma migrate deploy failed — check DATABASE_URL and retry manually:"
+    Write-Warn "prisma migrate deploy failed - check DATABASE_URL and retry:"
     Write-Warn "  pnpm prisma migrate deploy"
 }
 Pop-Location
 
-# ── 7. Python virtual environment ─────────────────────────────────────────────
+# -- 7. Python venv -----------------------------------------------------------
 
 Write-Header "Python virtual environment (.venv-ocr)"
 
@@ -189,10 +184,10 @@ $venvPython = Join-Path $venvDir "Scripts\python.exe"
 $venvPip    = Join-Path $venvDir "Scripts\pip.exe"
 
 if (Test-Path $venvPython) {
-    Write-OK ".venv-ocr already exists — skipping creation"
+    Write-OK ".venv-ocr already exists - skipping creation"
 } else {
-    Write-Step "Creating .venv-ocr with $PythonExe..."
-    if ($PythonExe -eq "py -3.12") {
+    Write-Step "Creating .venv-ocr..."
+    if ($PythonExe -eq "py312") {
         & py -3.12 -m venv $venvDir
     } else {
         & python -m venv $venvDir
@@ -200,60 +195,61 @@ if (Test-Path $venvPython) {
     Write-OK ".venv-ocr created"
 }
 
-# ── 8. Python dependencies ────────────────────────────────────────────────────
+# -- 8. Python dependencies ---------------------------------------------------
 
 Write-Header "Python dependencies"
 
 $reqFile = Join-Path $Root "python\requirements.txt"
 
-Write-Step "Installing requirements.txt..."
+Write-Step "Upgrading pip..."
 & $venvPip install --upgrade pip --quiet
+
+Write-Step "Installing requirements.txt..."
 & $venvPip install -r $reqFile
 Write-OK "requirements.txt installed"
 
-# paddleocr
 Write-Step "Installing paddleocr==3.7.0..."
 & $venvPip install paddleocr==3.7.0
 Write-OK "paddleocr installed"
 
-# PaddlePaddle — GPU or CPU
-Write-Header "PaddlePaddle (GPU detection)"
+# -- 9. PaddlePaddle (GPU or CPU) ---------------------------------------------
 
-$hasGpu = $false
-try {
-    $nvOut = & nvidia-smi 2>&1
-    if ($LASTEXITCODE -eq 0) {
-        $hasGpu = $true
-    }
-} catch { }
+Write-Header "PaddlePaddle"
 
-# Check if paddle already installed (skip reinstall on re-run)
 $paddleInstalled = $false
 try {
-    $paddleVer = & $venvPip show paddlepaddle-gpu 2>&1
-    if ($paddleVer -match "Name: paddlepaddle") { $paddleInstalled = $true }
+    $chk = & $venvPip show paddlepaddle-gpu 2>&1
+    if ($chk -match "Name:") { $paddleInstalled = $true }
 } catch { }
 if (-not $paddleInstalled) {
     try {
-        $paddleVer = & $venvPip show paddlepaddle 2>&1
-        if ($paddleVer -match "Name: paddlepaddle") { $paddleInstalled = $true }
+        $chk = & $venvPip show paddlepaddle 2>&1
+        if ($chk -match "Name:") { $paddleInstalled = $true }
     } catch { }
 }
 
 if ($paddleInstalled) {
-    Write-OK "PaddlePaddle already installed — skipping"
-} elseif ($hasGpu) {
-    Write-Step "NVIDIA GPU detected — installing paddlepaddle-gpu==3.0.0..."
-    & $venvPip install paddlepaddle-gpu==3.0.0 -f https://www.paddlepaddle.org.cn/whl/windows/mkl/avx/stable.html
-    Write-OK "paddlepaddle-gpu installed"
+    Write-OK "PaddlePaddle already installed - skipping"
 } else {
-    Write-Warn "No NVIDIA GPU detected (nvidia-smi not found or failed)."
-    Write-Step "Installing CPU-only paddlepaddle==3.0.0..."
-    & $venvPip install paddlepaddle==3.0.0
-    Write-OK "paddlepaddle (CPU) installed"
+    $hasGpu = $false
+    try {
+        & nvidia-smi | Out-Null
+        if ($LASTEXITCODE -eq 0) { $hasGpu = $true }
+    } catch { }
+
+    if ($hasGpu) {
+        Write-Step "NVIDIA GPU detected - installing paddlepaddle-gpu==3.0.0..."
+        & $venvPip install paddlepaddle-gpu==3.0.0 -f https://www.paddlepaddle.org.cn/whl/windows/mkl/avx/stable.html
+        Write-OK "paddlepaddle-gpu installed"
+    } else {
+        Write-Warn "No NVIDIA GPU detected (nvidia-smi not found or failed)."
+        Write-Step "Installing CPU-only paddlepaddle==3.0.0..."
+        & $venvPip install paddlepaddle==3.0.0
+        Write-OK "paddlepaddle (CPU) installed"
+    }
 }
 
-# ── 9. storage/.gitkeep dirs ─────────────────────────────────────────────────
+# -- 10. Storage dirs ---------------------------------------------------------
 
 Write-Header "Storage directories"
 
@@ -267,7 +263,7 @@ foreach ($dir in @("storage\documents", "storage\temp", "storage\trash")) {
     }
 }
 
-# ── 10. Launch servers ────────────────────────────────────────────────────────
+# -- 11. Launch servers -------------------------------------------------------
 
 Write-Header "Starting servers"
 
@@ -280,10 +276,10 @@ Write-Step "Opening Next.js frontend window..."
 Start-Process cmd -ArgumentList "/k", "title Next.js Frontend && cd /d `"$Root`" && pnpm dev"
 
 Write-Host ""
-Write-Host "══════════════════════════════════════════════" -ForegroundColor Green
+Write-Host "==============================================" -ForegroundColor Green
 Write-Host "  Setup complete!" -ForegroundColor Green
 Write-Host ""
-Write-Host "  OCR Backend  → http://127.0.0.1:8765" -ForegroundColor Green
-Write-Host "  Frontend     → http://localhost:3000" -ForegroundColor Green
-Write-Host "══════════════════════════════════════════════" -ForegroundColor Green
+Write-Host "  OCR Backend  ->  http://127.0.0.1:8765" -ForegroundColor Green
+Write-Host "  Frontend     ->  http://localhost:3000" -ForegroundColor Green
+Write-Host "==============================================" -ForegroundColor Green
 Write-Host ""

@@ -28,9 +28,9 @@ Install these before running setup:
 ## Quick Start (Windows)
 
 ```bat
-git clone https://github.com/your-org/arsip-digital.git
+git clone https://github.com/RadityaRizqullah/arsip-digital.git
 cd arsip-digital
-setup.bat
+.\setup.bat
 ```
 
 That's it. `setup.bat` will:
