@@ -30,6 +30,8 @@ import {
   Loader2,
   X,
   Camera,
+  ChevronRight,
+  Clock,
 } from "lucide-react"
 import Link from "next/link"
 import {
@@ -65,8 +67,15 @@ const EMPTY_METADATA = {
 // done); step 2 requires the file, so we fall back to step 1 in that case.
 
 const WIZARD_KEY = "upload_wizard_state"
-// Stores the active job ID in localStorage so it survives page closes
-const JOB_ID_KEY = "upload_active_job_id"
+// Stores the active job ID in localStorage, scoped per-user to prevent cross-user leakage.
+// Key format: upload_active_job_id_<userId>
+function jobIdKey(userId: string) {
+  return `upload_active_job_id_${userId}`
+}
+// IndexedDB cache key for the in-progress file, scoped per-user.
+function fileCacheKey(userId: string) {
+  return `upload_workflow_file_${userId}`
+}
 
 type SerializedFile = {
   name: string
@@ -112,12 +121,77 @@ function clearWizardSnapshot() {
   } catch {}
 }
 
+const OCR_TIPS = [
+  {
+    title: "Akurasi OCR Maksimal",
+    desc: "Dokumen beresolusi 300 DPI dengan kontras tinggi menghasilkan akurasi ekstraksi karakter terbaik.",
+  },
+  {
+    title: "Deteksi Entitas Cerdas",
+    desc: "Pipeline OCR secara otomatis mengekstrak Nomor Surat, NIK 16 digit, dan Nama Pemohon.",
+  },
+  {
+    title: "Pemrosesan Aman & Terenkripsi",
+    desc: "Seluruh berkas diproses di server lokal tanpa pihak ketiga, menjaga kerahasiaan data warga.",
+  },
+  {
+    title: "Penataan Metadata AI",
+    desc: "Setelah ekstraksi selesai, AI akan merekomendasikan kategori dan ringkasan isi dokumen.",
+  },
+  {
+    title: "Pencarian Semantik Cepat",
+    desc: "Teks yang diekstrak akan diindeks dengan embedding vektor untuk penelusuran kata kunci dan konteks.",
+  },
+]
+
+const OCR_STAGES = [
+  {
+    id: 1,
+    title: "Pra-pemrosesan Citra",
+    desc: "Koreksi rotasi, filter denoising & peningkatan kontras citra",
+    min: 0,
+    done: 25,
+  },
+  {
+    id: 2,
+    title: "Segmentasi Layout & Blok Teks",
+    desc: "Mendeteksi posisi paragraf, tabel, stempel, dan tanda tangan",
+    min: 25,
+    done: 55,
+  },
+  {
+    id: 3,
+    title: "Ekstraksi Karakter (OCR Engine)",
+    desc: "Membaca teks alfabet, nomor registrasi surat & data warga",
+    min: 55,
+    done: 85,
+  },
+  {
+    id: 4,
+    title: "Normalisasi & Persiapan AI",
+    desc: "Menyusun struktur hasil ekstraksi untuk analisis cerdas",
+    min: 85,
+    done: 100,
+  },
+]
+
+function formatElapsed(sec: number): string {
+  const m = Math.floor(sec / 60)
+  const s = sec % 60
+  return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`
+}
+
 export function UploadWorkflow() {
   // ── Hydration-safe snapshot loading ──────────────────────────────────────
   // All state is initialised from SSR-safe defaults on the first render.
   // After mount we: (1) read sessionStorage for fast restore, (2) fetch the
   // active DB job for cross-session/cross-device restore.
   const [mounted, setMounted] = useState(false)
+
+  // Current authenticated user ID — used to scope localStorage and IndexedDB
+  // keys so upload state never leaks between users on the same browser.
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
+  const currentUserIdRef = useRef<string | null>(null)
 
   // Active DB job ID — stored in localStorage so it survives page closes
   const [activeJobId, setActiveJobId] = useState<string | null>(null)
@@ -158,7 +232,7 @@ export function UploadWorkflow() {
     }
 
     // ── Helper: restore from sessionStorage (same-session fallback) ──────────
-    function restoreFromSessionStorage() {
+    function restoreFromSessionStorage(userId: string) {
       const saved = loadWizardSnapshot()
       if (!saved) return
 
@@ -211,7 +285,7 @@ export function UploadWorkflow() {
             })
             .catch(() => { setCurrentStep(1); setUploadedFile(null); clearWizardSnapshot() })
         } else {
-          getFileFromCache("upload_workflow_file")
+          getFileFromCache(fileCacheKey(userId))
             .then(cached => {
               if (cached) { setUploadedFile(prev => (prev ? { ...prev, rawFile: cached } : null)); pendingResumeFile.current = cached }
               else { setCurrentStep(1); setUploadedFile(null); clearWizardSnapshot() }
@@ -244,96 +318,141 @@ export function UploadWorkflow() {
           } else { fallback() }
         }
         restoreRaw(() => {
-          getFileFromCache("upload_workflow_file")
+          getFileFromCache(fileCacheKey(userId))
             .then(cached => { if (cached) setUploadedFile(prev => (prev ? { ...prev, rawFile: cached } : null)) })
             .catch(() => {})
         })
       }
     }
 
-    // ── Primary: restore from DB job ─────────────────────────────────────────
-    let storedJobId: string | null = null
-    try { storedJobId = localStorage.getItem(JOB_ID_KEY) } catch {}
-
-    if (!storedJobId) { restoreFromSessionStorage(); return }
-
-    fetch(`/api/upload-jobs/${storedJobId}`)
+    // ── Primary: fetch user ID, then restore from DB job ─────────────────────
+    // User ID is fetched first so localStorage and IndexedDB keys are scoped
+    // per-user — prevents cross-user leakage on shared browsers.
+    fetch("/api/me")
       .then(r => r.json())
-      .then(d => {
-        if (!d.success || !d.job) { restoreFromSessionStorage(); return }
+      .then(meData => {
+        const userId: string = meData.success ? meData.user.id : "anonymous"
+        setCurrentUserId(userId)
+        currentUserIdRef.current = userId
 
-        const job = d.job
-        const dbStatus: string = job.status
+        // Clean up the legacy unscoped key (migration: first login after deploy)
+        try {
+          const legacyKey = "upload_active_job_id"
+          const legacyJobId = localStorage.getItem(legacyKey)
+          if (legacyJobId) localStorage.removeItem(legacyKey)
+        } catch {}
 
-        // Completed jobs are done — clear and start fresh
-        if (dbStatus === "completed") { clearActiveJob(); restoreFromSessionStorage(); return }
+        // ── Apply a fetched job record to wizard state ──────────────────────
+        // Shared by both the localStorage path and the server-query fallback.
+        function restoreFromJob(job: Record<string, unknown>, jobId: string) {
+          const dbStatus = job.status as string
 
-        setActiveJobId(storedJobId)
+          // Completed jobs are done — clear and start fresh
+          if (dbStatus === "completed") { clearActiveJob(); restoreFromSessionStorage(userId); return }
 
-        // Restore file info display.
-        // previewUrl lets the preview panel show the file immediately after refresh
-        // without needing rawFile in memory.
-        const fileStorageUrl = job.filePath
-          ? `/api/storage/${job.filePath.split("/").map(encodeURIComponent).join("/")}`
-          : null
+          // Pin job ID into localStorage so page-refresh restore works
+          try { localStorage.setItem(jobIdKey(userId), jobId) } catch {}
+          setActiveJobId(jobId)
 
-        setUploadedFile({
-          name: job.originalName || "document",
-          size: job.fileSize || "",
-          type: job.fileType || "",
-          tempPath: job.filePath,
-          ...(fileStorageUrl ? { previewUrl: fileStorageUrl } : {}),
-        })
+          const fileStorageUrl = job.filePath
+            ? `/api/storage/${(job.filePath as string).split("/").map(encodeURIComponent).join("/")}`
+            : null
 
-        // Restore OCR results
-        if (job.extractedText) { setOcrText(job.extractedText); setOcrProgress(100) }
-        if (job.ocrEngine) setOcrEngine(job.ocrEngine)
+          setUploadedFile({
+            name: (job.originalName as string) || "document",
+            size: (job.fileSize as string) || "",
+            type: (job.fileType as string) || "",
+            tempPath: job.filePath as string,
+            ...(fileStorageUrl ? { previewUrl: fileStorageUrl } : {}),
+          })
 
-        // Restore AI suggested metadata
-        if (job.suggestedMetadata) {
-          const s = job.suggestedMetadata as Record<string, string>
-          setMetadata(prev => ({
-            ...prev,
-            title: s.title ?? prev.title,
-            documentNumber: s.documentNumber ?? prev.documentNumber,
-            year: s.year ?? prev.year,
-            date: s.date ?? prev.date,
-            applicantName: s.applicantName ?? prev.applicantName,
-            applicantNik: s.applicantNik ?? prev.applicantNik,
-            description: s.description ?? prev.description,
-            tags: s.tags ?? prev.tags,
-          }))
+          if (job.extractedText) { setOcrText(job.extractedText as string); setOcrProgress(100) }
+          if (job.ocrEngine) setOcrEngine(job.ocrEngine as string)
+
+          if (job.suggestedMetadata) {
+            const s = job.suggestedMetadata as Record<string, string>
+            setMetadata(prev => ({
+              ...prev,
+              title: s.title ?? prev.title,
+              documentNumber: s.documentNumber ?? prev.documentNumber,
+              year: s.year ?? prev.year,
+              date: s.date ?? prev.date,
+              applicantName: s.applicantName ?? prev.applicantName,
+              applicantNik: s.applicantNik ?? prev.applicantNik,
+              description: s.description ?? prev.description,
+              tags: s.tags ?? prev.tags,
+            }))
+          }
+
+          if (job.finalMetadata) {
+            const f = job.finalMetadata as Record<string, string>
+            setMetadata(prev => ({ ...prev, ...f }))
+          }
+
+          if (dbStatus === "processing_ocr" || dbStatus === "queued" || dbStatus === "processing_ai") {
+            setCurrentStep(2)
+            setOcrProgress(dbStatus === "processing_ai" ? 60 : 20)
+            startPolling(jobId)
+          } else if (dbStatus === "awaiting_review") {
+            setCurrentStep(job.currentStep as UploadStep)
+          } else if (dbStatus === "failed") {
+            setCurrentStep(job.currentStep as UploadStep)
+            setOcrError((job.errorMessage as string) ?? "Terjadi kesalahan saat memproses dokumen.")
+          } else if (dbStatus === "uploaded") {
+            setCurrentStep(2)
+            setOcrProgress(5)
+            fetch(`/api/upload-jobs/${jobId}/process`, { method: "POST" })
+              .then(r => r.json())
+              .then(pd => { if (pd.success) startPolling(jobId) })
+              .catch(() => {})
+          } else {
+            setCurrentStep(1)
+          }
         }
 
-        // User-saved final metadata takes precedence
-        if (job.finalMetadata) {
-          const f = job.finalMetadata as Record<string, string>
-          setMetadata(prev => ({ ...prev, ...f }))
-        }
+        // ── Try localStorage first (fastest — survives page close) ──────────
+        let storedJobId: string | null = null
+        try { storedJobId = localStorage.getItem(jobIdKey(userId)) } catch {}
 
-        if (dbStatus === "processing_ocr" || dbStatus === "queued" || dbStatus === "processing_ai") {
-          setCurrentStep(2)
-          setOcrProgress(dbStatus === "processing_ai" ? 60 : 20)
-          startPolling(storedJobId!)
-        } else if (dbStatus === "awaiting_review") {
-          setCurrentStep(job.currentStep as UploadStep)
-        } else if (dbStatus === "failed") {
-          setCurrentStep(job.currentStep as UploadStep)
-          setOcrError(job.errorMessage ?? "Terjadi kesalahan saat memproses dokumen.")
-        } else if (dbStatus === "uploaded") {
-          // File is on disk but OCR hasn't started — kick off processing and show step 2
-          setCurrentStep(2)
-          setOcrProgress(5)
-          fetch(`/api/upload-jobs/${storedJobId}/process`, { method: "POST" })
+        if (storedJobId) {
+          fetch(`/api/upload-jobs/${storedJobId}`)
             .then(r => r.json())
-            .then(pd => { if (pd.success) startPolling(storedJobId!) })
-            .catch(() => {})
-        } else {
-          // Unknown/unexpected status — start fresh
-          setCurrentStep(1)
+            .then(d => {
+              if (!d.success || !d.job) {
+                // Stored ID is stale — clear it and query server for any resumable job
+                try { localStorage.removeItem(jobIdKey(userId)) } catch {}
+                queryServerForResumableJob(userId, restoreFromJob)
+                return
+              }
+              restoreFromJob(d.job as Record<string, unknown>, storedJobId!)
+            })
+            .catch(() => restoreFromSessionStorage(userId))
+          return
+        }
+
+        // ── No localStorage entry — query server (handles post-logout re-login) ─
+        queryServerForResumableJob(userId, restoreFromJob)
+
+        function queryServerForResumableJob(
+          uid: string,
+          onJob: (job: Record<string, unknown>, jobId: string) => void,
+        ) {
+          fetch("/api/upload-jobs?limit=1")
+            .then(r => r.json())
+            .then(d => {
+              if (d.success && Array.isArray(d.jobs) && d.jobs.length > 0) {
+                onJob(d.jobs[0] as Record<string, unknown>, d.jobs[0].id as string)
+              } else {
+                restoreFromSessionStorage(uid)
+              }
+            })
+            .catch(() => restoreFromSessionStorage(uid))
         }
       })
-      .catch(() => restoreFromSessionStorage())
+      .catch(() => {
+        // /api/me failed — still try session storage restore without user scoping
+        restoreFromSessionStorage("anonymous")
+      })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -351,7 +470,10 @@ export function UploadWorkflow() {
 
   // ── Job polling helpers ───────────────────────────────────────────────────
   function clearActiveJob() {
-    try { localStorage.removeItem(JOB_ID_KEY) } catch {}
+    try {
+      const uid = currentUserIdRef.current
+      if (uid) localStorage.removeItem(jobIdKey(uid))
+    } catch {}
     setActiveJobId(null)
     if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null }
   }
@@ -441,6 +563,58 @@ export function UploadWorkflow() {
   const [ocrEngine, setOcrEngine] = useState<string | null>(null)
   const [ocrError, setOcrError] = useState<string | null>(null)
 
+  // ── Perceived wait optimizer states for Step 2 (Scanning OCR) ─────────
+  const [displayProgress, setDisplayProgress] = useState(0)
+  const [elapsedSeconds, setElapsedSeconds] = useState(0)
+  const [tipIndex, setTipIndex] = useState(0)
+
+  // Keep displayProgress in sync with real ocrProgress jumps
+  useEffect(() => {
+    if (currentStep !== 2) {
+      setDisplayProgress(ocrProgress)
+      return
+    }
+    setDisplayProgress((prev) => Math.max(prev, ocrProgress))
+  }, [ocrProgress, currentStep])
+
+  // Micro-progression ticker so progress bar stays active during deep backend OCR
+  useEffect(() => {
+    if (currentStep !== 2) return
+    if (displayProgress >= 94 || ocrProgress >= 100) return
+
+    const timer = setInterval(() => {
+      setDisplayProgress((prev) => {
+        if (prev >= 94) return prev
+        const increment = prev < 35 ? 1.4 : prev < 70 ? 0.7 : 0.3
+        return Math.min(94, +(prev + increment).toFixed(1))
+      })
+    }, 350)
+    return () => clearInterval(timer)
+  }, [currentStep, displayProgress, ocrProgress])
+
+  // Track elapsed scanning time
+  useEffect(() => {
+    if (currentStep !== 2) {
+      setElapsedSeconds(0)
+      return
+    }
+    const timer = setInterval(() => setElapsedSeconds((s) => s + 1), 1000)
+    return () => clearInterval(timer)
+  }, [currentStep])
+
+  // Rotate informative archival tips every 4s
+  useEffect(() => {
+    if (currentStep !== 2) return
+    const timer = setInterval(() => {
+      setTipIndex((prev) => (prev + 1) % OCR_TIPS.length)
+    }, 4000)
+    return () => clearInterval(timer)
+  }, [currentStep])
+
+  const effectiveProgress = useMemo(() => {
+    return ocrProgress >= 100 ? 100 : Math.round(displayProgress)
+  }, [ocrProgress, displayProgress])
+
   const [metadata, setMetadata] = useState({ ...EMPTY_METADATA })
   const [aiLoading, setAiLoading] = useState(false)
   const [aiError, setAiError] = useState<string | null>(null)
@@ -462,7 +636,8 @@ export function UploadWorkflow() {
     // Camera scan created a job - store the jobId and start polling
     const jobId = result.jobId
     try {
-      localStorage.setItem(JOB_ID_KEY, jobId)
+      const uid = currentUserIdRef.current
+      if (uid) localStorage.setItem(jobIdKey(uid), jobId)
     } catch {}
     setActiveJobId(jobId)
 
@@ -670,7 +845,9 @@ export function UploadWorkflow() {
     setOcrEngine(null)
 
     // Create a persistent DB job — also save to IndexedDB as same-session backup
-    saveFileToCache("upload_workflow_file", file).catch(() => {})
+    // IndexedDB key is user-scoped to prevent cross-user file leakage on shared browsers.
+    const cacheKey = fileCacheKey(currentUserIdRef.current ?? "anonymous")
+    saveFileToCache(cacheKey, file).catch(() => {})
 
     const formData = new FormData()
     formData.append("file", file)
@@ -680,15 +857,18 @@ export function UploadWorkflow() {
       .then(data => {
         if (data.success) {
           const jobId: string = data.jobId
-          // Persist job ID so it survives page closes
-          try { localStorage.setItem(JOB_ID_KEY, jobId) } catch {}
+          // Persist job ID so it survives page closes, scoped to current user
+          try {
+            const uid = currentUserIdRef.current
+            if (uid) localStorage.setItem(jobIdKey(uid), jobId)
+          } catch {}
           setActiveJobId(jobId)
           setUploadedFile({
             name: file.name,
             size: formatFileSize(file.size),
             type: ext === "JPEG" ? "JPG" : ext,
             rawFile: file,
-            tempPath: data.filename,
+            tempPath: data.filePath,  // API returns filePath, not filename
           })
         } else {
           // Fallback: no DB job — still allow in-session workflow
@@ -819,7 +999,7 @@ export function UploadWorkflow() {
       } else {
         setCurrentStep(4)
       }
-    }, 400)
+    }, 650)
   }
 
   // ── Effect: resume OCR when the mount effect has fetched the file ────────
@@ -918,7 +1098,7 @@ export function UploadWorkflow() {
         }
         setSavedDocId(confirmData.id)
         clearActiveJob()
-        clearFileCache("upload_workflow_file").catch(() => {})
+        clearFileCache(fileCacheKey(currentUserIdRef.current ?? "anonymous")).catch(() => {})
         clearWizardSnapshot()
         setCurrentStep(5)
         return
@@ -1038,7 +1218,7 @@ export function UploadWorkflow() {
           method: "DELETE",
         }).catch(() => {})
       }
-      clearFileCache("upload_workflow_file").catch(() => {})
+      clearFileCache(fileCacheKey(currentUserIdRef.current ?? "anonymous")).catch(() => {})
 
       clearWizardSnapshot()
       setCurrentStep(5)
@@ -1063,10 +1243,13 @@ export function UploadWorkflow() {
 
     clearActiveJob()
     clearWizardSnapshot()
-    clearFileCache("upload_workflow_file").catch(() => {})
+    clearFileCache(fileCacheKey(currentUserIdRef.current ?? "anonymous")).catch(() => {})
     setCurrentStep(1)
     setUploadedFile(null)
     setOcrProgress(0)
+    setDisplayProgress(0)
+    setElapsedSeconds(0)
+    setTipIndex(0)
     setOcrText("")
     setOcrEngine(null)
     setOcrError(null)
@@ -1080,18 +1263,52 @@ export function UploadWorkflow() {
   }
 
   const stepsHeader = [
-    { num: 1, label: "Upload Berkas", icon: UploadCloud },
-    { num: 2, label: "Scanning OCR", icon: ScanLine },
-    { num: 3, label: "Saran AI", icon: Sparkles },
-    { num: 4, label: "Review Form", icon: FileText },
-    { num: 5, label: "Selesai Arsip", icon: CheckCircle2 },
+    { num: 1, label: "Upload Berkas", subtitle: "Pilih Dokumen", icon: UploadCloud },
+    { num: 2, label: "Scanning OCR", subtitle: "Ekstraksi Teks", icon: ScanLine },
+    { num: 3, label: "Saran AI", subtitle: "Prediksi Metadata", icon: Sparkles },
+    { num: 4, label: "Review Form", subtitle: "Koreksi & Validasi", icon: FileText },
+    { num: 5, label: "Selesai Arsip", subtitle: "Penyimpanan", icon: CheckCircle2 },
   ]
 
   return (
     <div className="space-y-6">
-      {/* 5-Step Process Indicator */}
-      <Card className="p-4 sm:p-5 rounded-md border border-border/80 shadow-2xs bg-card">
-        <div className="flex items-center justify-between overflow-x-auto pb-1 gap-2">
+      {/* 5-Step Wizard Stepper */}
+      <Card className="p-3 sm:p-4 rounded-xl border border-border/80 shadow-2xs bg-card">
+        {/* Top Header Row with current step indicator and progress metric */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 mb-3 border-b border-border/60 gap-2">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-foreground">
+              Langkah {currentStep} dari 5:
+            </span>
+            <span className="text-xs font-bold text-primary">
+              {stepsHeader[currentStep - 1]?.label}
+            </span>
+            {currentStep === 2 && (
+              <Badge variant="outline" className="bg-primary/10 text-primary border-primary/25 text-[10px] animate-pulse">
+                Ekstraksi Berjalan
+              </Badge>
+            )}
+            {currentStep === 3 && aiLoading && (
+              <Badge variant="outline" className="bg-primary/10 text-primary border-primary/25 text-[10px] animate-pulse">
+                Analisis AI Berjalan
+              </Badge>
+            )}
+          </div>
+          <div className="flex items-center gap-2.5 self-end sm:self-auto">
+            <span className="text-[11px] text-muted-foreground font-mono">
+              Alur Pengarsipan: {Math.round((currentStep / 5) * 100)}%
+            </span>
+            <div className="w-20 sm:w-28 h-1.5 bg-muted rounded-full overflow-hidden border border-border/40">
+              <div
+                className="bg-primary h-full transition-all duration-300 rounded-full"
+                style={{ width: `${(currentStep / 5) * 100}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Stepper items with connected chevron indicators */}
+        <div className="flex items-center justify-between overflow-x-auto pb-1 gap-1.5 sm:gap-2">
           {stepsHeader.map((step, idx) => {
             const Icon = step.icon
             const isCompleted = currentStep > step.num
@@ -1099,36 +1316,62 @@ export function UploadWorkflow() {
             const isSkipped = step.num === 3 && !aiSuggestEnabled && currentStep > 3
 
             return (
-              <div key={step.num} className="flex items-center gap-2 shrink-0">
+              <div key={step.num} className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-1 min-w-[125px] sm:min-w-0">
                 <div
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-semibold transition-all duration-200 ${
+                  className={`flex items-center gap-2 p-2 sm:px-3 sm:py-2 rounded-lg text-xs font-medium w-full transition-all duration-200 border ${
                     isCurrent
-                      ? "bg-primary text-primary-foreground shadow-2xs"
+                      ? "bg-primary text-primary-foreground border-primary shadow-xs ring-2 ring-primary/20"
                       : isSkipped
-                      ? "bg-muted/60 text-muted-foreground/50 line-through"
+                      ? "bg-muted/40 text-muted-foreground/50 border-dashed border-border/50 line-through"
                       : isCompleted
-                      ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                      : "bg-muted text-muted-foreground"
+                      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25"
+                      : "bg-muted/30 text-muted-foreground border-border/60"
                   }`}
                 >
                   <div
-                    className={`w-5 h-5 rounded flex items-center justify-center text-[11px] font-bold ${
+                    className={`w-6 h-6 rounded-md flex items-center justify-center text-[11px] font-bold shrink-0 transition-colors ${
                       isCurrent
                         ? "bg-primary-foreground/20 text-primary-foreground"
                         : isSkipped
                         ? "bg-muted-foreground/10 text-muted-foreground/40"
                         : isCompleted
-                        ? "bg-emerald-600 text-white"
-                        : "bg-muted-foreground/20 text-muted-foreground"
+                        ? "bg-emerald-600 text-white shadow-2xs"
+                        : "bg-muted text-muted-foreground"
                     }`}
                   >
-                    {isCompleted ? <Check className="w-3 h-3" /> : step.num}
+                    {isCompleted ? (
+                      <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                    ) : (
+                      <Icon className="w-3.5 h-3.5" />
+                    )}
                   </div>
-                  <span>{step.label}</span>
+
+                  <div className="min-w-0 leading-tight">
+                    <div className="font-semibold truncate text-[11px] sm:text-xs">
+                      {step.label}
+                    </div>
+                    <div
+                      className={`text-[10px] truncate ${
+                        isCurrent
+                          ? "text-primary-foreground/85"
+                          : isCompleted
+                          ? "text-emerald-600/80 dark:text-emerald-400/80"
+                          : "text-muted-foreground/70"
+                      }`}
+                    >
+                      {isSkipped ? "Dilewati" : step.subtitle}
+                    </div>
+                  </div>
                 </div>
 
                 {idx < stepsHeader.length - 1 && (
-                  <div className="w-4 h-px bg-border/60 shrink-0" />
+                  <ChevronRight
+                    className={`w-4 h-4 shrink-0 transition-colors ${
+                      currentStep > step.num
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-muted-foreground/30"
+                    }`}
+                  />
                 )}
               </div>
             )
@@ -1259,33 +1502,281 @@ export function UploadWorkflow() {
 
       {/* STEP 2: OCR SCANNING */}
       {currentStep === 2 && (
-        <Card className="p-6 rounded-md border border-border bg-card shadow-2xs space-y-4 text-center">
-          <div className="w-12 h-12 rounded-md bg-primary/10 text-primary flex items-center justify-center mx-auto">
-            <ScanLine className="w-6 h-6" />
-          </div>
+        <Card className="p-4 sm:p-6 rounded-xl border border-border bg-card shadow-2xs space-y-6">
+          <style>{`
+            @keyframes ocrScanMove {
+              0%, 100% { top: 6%; }
+              50% { top: 90%; }
+            }
+            @keyframes ocrBeamSweep {
+              0%, 100% { top: 0%; opacity: 0.12; }
+              50% { top: 72%; opacity: 0.5; }
+            }
+            .animate-ocr-scan {
+              animation: ocrScanMove 2.6s ease-in-out infinite;
+            }
+            .animate-ocr-sweep {
+              animation: ocrBeamSweep 2.6s ease-in-out infinite;
+            }
+          `}</style>
 
-          <div className="space-y-1">
-            <h3 className="text-sm font-semibold text-foreground">
-              Memproses Dokumen &amp; Ekstraksi Teks...
-            </h3>
-            <p className="text-xs text-muted-foreground">
-              {ocrProgress < 30
-                ? "Mengirim berkas ke OCR pipeline..."
-                : ocrProgress < 80
-                ? "Membaca teks, nomor registrasi, nama warga, dan metadata..."
-                : "Menyiapkan hasil ekstraksi untuk analisis AI..."}
-            </p>
-          </div>
+          {/* Completion celebratory state if effectiveProgress === 100 */}
+          {effectiveProgress >= 100 && (
+            <div className="flex items-center justify-between p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-400">
+              <div className="flex items-center gap-2.5">
+                <div className="w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
+                  <Check className="w-4 h-4 stroke-[2.5]" />
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold">Ekstraksi Karakter Berhasil Diselesaikan!</h4>
+                  <p className="text-[11px] text-emerald-600/90 dark:text-emerald-400/90">
+                    Menyiapkan hasil OCR untuk {aiSuggestEnabled ? "analisis saran metadata AI..." : "tahap review formulir..."}
+                  </p>
+                </div>
+              </div>
+              <Loader2 className="w-4 h-4 animate-spin text-emerald-600 shrink-0" />
+            </div>
+          )}
 
-          <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
-            <div
-              className="bg-primary h-full rounded-full transition-all duration-300"
-              style={{ width: `${ocrProgress}%` }}
-            />
-          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            {/* LEFT: Live Scanner Viewport */}
+            <div className="lg:col-span-5 relative rounded-lg border border-border/80 bg-muted/25 p-4 flex flex-col items-center justify-center overflow-hidden min-h-[300px] sm:min-h-[360px]">
+              {/* Dynamic laser scanline and sweep beam */}
+              <div className="absolute inset-x-0 h-1 bg-gradient-to-r from-transparent via-emerald-400 to-transparent shadow-[0_0_15px_rgba(16,185,129,0.9)] animate-ocr-scan z-20 pointer-events-none" />
+              <div className="absolute inset-x-0 h-24 bg-gradient-to-b from-emerald-500/15 via-emerald-500/5 to-transparent animate-ocr-sweep z-10 pointer-events-none" />
 
-          <div className="text-xs font-mono font-bold text-primary tabular-nums">
-            {ocrProgress}%
+              {/* Top Viewport Badges */}
+              <div className="absolute top-3 left-3 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-background/90 backdrop-blur-xs border border-border/60 text-[10px] font-medium text-foreground max-w-[65%]">
+                <FileText className="w-3 h-3 text-primary shrink-0" />
+                <span className="truncate">{uploadedFile?.name ?? "Dokumen"}</span>
+              </div>
+
+              <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-500/10 border border-emerald-500/25 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
+                <span>Scanner Aktif</span>
+              </div>
+
+              {/* Document Visual or Image Preview */}
+              {previewObjectUrl && ["JPG", "JPEG", "PNG", "WEBP", "BMP"].includes((uploadedFile?.type ?? "").toUpperCase()) ? (
+                <div className="w-full h-full max-h-[250px] sm:max-h-[290px] flex items-center justify-center p-2 relative z-0">
+                  <img
+                    src={previewObjectUrl}
+                    alt="Memindai dokumen"
+                    className="max-h-full max-w-full object-contain rounded-md shadow-xs opacity-90"
+                  />
+                </div>
+              ) : (
+                <div className="w-full max-w-[240px] bg-card rounded-md border border-border shadow-xs p-4 space-y-3 opacity-95 relative z-0">
+                  <div className="flex items-center justify-between border-b border-border/60 pb-2">
+                    <div className="flex items-center gap-2">
+                      <div className="w-6 h-6 rounded bg-primary/10 text-primary flex items-center justify-center">
+                        <FileText className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="text-[11px] font-bold text-foreground">
+                        {uploadedFile?.type || "DOKUMEN"}
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-mono text-muted-foreground">{uploadedFile?.size}</span>
+                  </div>
+
+                  {/* Simulated document lines with live recognition pulse */}
+                  <div className="space-y-2 py-1">
+                    <div className="h-2 bg-muted-foreground/25 rounded-sm w-3/4 animate-pulse" />
+                    <div className="h-2 bg-muted-foreground/15 rounded-sm w-full" />
+                    <div className="h-2 bg-muted-foreground/20 rounded-sm w-5/6" />
+                    <div className="h-2 bg-primary/25 rounded-sm w-2/3" />
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <div className="h-2 bg-muted-foreground/15 rounded-sm" />
+                      <div className="h-2 bg-muted-foreground/20 rounded-sm" />
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-border/40 flex items-center justify-between text-[9px] text-muted-foreground">
+                    <span>Binerisasi Citra: Aktif</span>
+                    <span className="font-mono">Resolusi 300 DPI</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Bottom Viewport Status */}
+              <div className="absolute bottom-3 inset-x-3 z-20 flex items-center justify-between px-3 py-1.5 rounded-md bg-background/90 backdrop-blur-xs border border-border/60 text-[10px] text-muted-foreground">
+                <div className="flex items-center gap-1.5">
+                  <ScanLine className="w-3.5 h-3.5 text-primary animate-pulse" />
+                  <span>Segmentasi Teks OCR</span>
+                </div>
+                <span className="font-mono text-primary font-bold">{effectiveProgress}%</span>
+              </div>
+            </div>
+
+            {/* RIGHT: Status, Progress Bar, Stages & Tips */}
+            <div className="lg:col-span-7 space-y-4 flex flex-col justify-between">
+              {/* Header with Title and Elapsed Time */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-md bg-primary/10 text-primary flex items-center justify-center">
+                      <ScanLine className="w-4 h-4" />
+                    </div>
+                    <h3 className="text-sm font-semibold text-foreground">
+                      {effectiveProgress >= 100
+                        ? "Ekstraksi Karakter Selesai"
+                        : "Memproses Dokumen & Ekstraksi Teks"}
+                    </h3>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px] font-mono text-muted-foreground bg-muted/60 px-2.5 py-1 rounded-md border border-border/60 shrink-0">
+                    <Clock className="w-3 h-3 text-primary" />
+                    <span>Waktu: {formatElapsed(elapsedSeconds)}</span>
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {effectiveProgress >= 100
+                    ? "Teks berhasil diekstrak dari dokumen. Melanjutkan alur otomatisasi..."
+                    : OCR_STAGES.find((s) => effectiveProgress >= s.min && effectiveProgress < s.done)?.desc ??
+                      "Membaca teks, nomor registrasi, nama warga, dan metadata..."}
+                </p>
+              </div>
+
+              {/* Dynamic Progress Bar */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-foreground flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+                    Progress Pemindaian
+                  </span>
+                  <span className="font-mono font-bold text-primary tabular-nums text-sm">
+                    {effectiveProgress}%
+                  </span>
+                </div>
+                <div className="w-full bg-muted rounded-full h-2.5 overflow-hidden border border-border/40">
+                  <div
+                    className="bg-primary h-full rounded-full transition-all duration-300 relative overflow-hidden"
+                    style={{ width: `${effectiveProgress}%` }}
+                  >
+                    <div className="absolute inset-0 bg-white/20 animate-pulse" />
+                  </div>
+                </div>
+              </div>
+
+              {/* 4-Stage Step-by-Step Pipeline Checklist */}
+              <div className="space-y-1.5 rounded-lg border border-border/70 bg-card p-3">
+                <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-1">
+                  Tahapan Pemrosesan Dokumen
+                </div>
+                <div className="grid grid-cols-1 gap-1">
+                  {OCR_STAGES.map((st) => {
+                    const isDone = effectiveProgress >= st.done
+                    const isActive = effectiveProgress >= st.min && effectiveProgress < st.done
+                    return (
+                      <div
+                        key={st.id}
+                        className={`flex items-start gap-2.5 p-2 rounded-md text-xs transition-colors ${
+                          isActive
+                            ? "bg-primary/5 border border-primary/20 text-foreground"
+                            : isDone
+                            ? "bg-emerald-500/5 text-muted-foreground"
+                            : "text-muted-foreground/60 opacity-60"
+                        }`}
+                      >
+                        <div className="mt-0.5 shrink-0">
+                          {isDone ? (
+                            <div className="w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center shadow-2xs">
+                              <Check className="w-2.5 h-2.5 stroke-[2.5]" />
+                            </div>
+                          ) : isActive ? (
+                            <div className="w-4 h-4 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-2xs">
+                              <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                            </div>
+                          ) : (
+                            <div className="w-4 h-4 rounded-full bg-muted border border-border flex items-center justify-center text-[9px] font-mono">
+                              {st.id}
+                            </div>
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className={`font-semibold leading-tight text-xs ${
+                              isActive ? "text-primary font-bold" : isDone ? "text-foreground" : ""
+                            }`}
+                          >
+                            {st.title}
+                          </div>
+                          <div className="text-[10px] text-muted-foreground truncate mt-0.5">
+                            {st.desc}
+                          </div>
+                        </div>
+                        {isDone && (
+                          <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400 shrink-0">
+                            Selesai
+                          </span>
+                        )}
+                        {isActive && (
+                          <span className="text-[10px] font-medium text-primary shrink-0 animate-pulse">
+                            Sedang Berjalan...
+                          </span>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Perceived Wait Reducer: Rotating Informational Tips Card */}
+              <div className="p-3 rounded-lg bg-muted/40 border border-border/60 flex items-start gap-2.5 text-xs">
+                <div className="w-6 h-6 rounded bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5">
+                  <Sparkles className="w-3.5 h-3.5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold text-foreground text-[11px] flex items-center gap-1.5">
+                    <span>Info Sistem:</span>
+                    <span className="text-primary font-medium">{OCR_TIPS[tipIndex].title}</span>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground mt-0.5 leading-relaxed">
+                    {OCR_TIPS[tipIndex].desc}
+                  </p>
+                </div>
+              </div>
+
+              {/* Error handling or cancellation action */}
+              {ocrError ? (
+                <div className="rounded-lg bg-destructive/10 border border-destructive/20 p-3 text-xs text-destructive space-y-2">
+                  <div className="flex items-center gap-1.5 font-semibold">
+                    <AlertCircle className="w-4 h-4" />
+                    Peringatan Pemrosesan OCR
+                  </div>
+                  <p className="text-xs">{ocrError}</p>
+                  <div className="flex items-center gap-2 pt-1">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => runOcrAndProceed()}
+                      className="text-xs h-7 rounded-lg"
+                    >
+                      <RotateCcw className="w-3 h-3 mr-1" />
+                      Coba Lagi
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleReset}
+                      className="text-xs h-7 rounded-lg text-muted-foreground"
+                    >
+                      Batal &amp; Upload Ulang
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border/50">
+                  <span>Proses berlangsung di latar belakang secara aman.</span>
+                  <button
+                    type="button"
+                    onClick={handleReset}
+                    className="text-[11px] text-muted-foreground hover:text-foreground underline underline-offset-2 transition-colors cursor-pointer"
+                  >
+                    Batalkan Proses
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </Card>
       )}

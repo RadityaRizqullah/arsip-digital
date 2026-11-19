@@ -20,6 +20,9 @@ function sanitizeFilename(name: string): string {
 export async function POST(req: NextRequest) {
   try {
     const user = await currentUser()
+    if (!user) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
+    }
 
     const contentType = req.headers.get("content-type") ?? ""
     if (!contentType.includes("multipart/form-data")) {
@@ -89,7 +92,7 @@ export async function POST(req: NextRequest) {
     const job = await prisma.documentUploadJob.create({
       data: {
         id: jobId,
-        userId: user?.id ?? null,
+        userId: user.id,
         status: "uploaded",
         currentStep: 1,
         progress: 0,

@@ -57,14 +57,14 @@ export function sortDocuments(docs: ArchiveDocument[], key: SortKey): ArchiveDoc
     switch (key) {
       // "Terbaru" / "Terlama" → sort by database creation date (createdAt)
       case "date_desc": return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      case "date_asc":  return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-      case "title_asc":  return a.title.localeCompare(b.title, "id")
+      case "date_asc": return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+      case "title_asc": return a.title.localeCompare(b.title, "id")
       case "title_desc": return b.title.localeCompare(a.title, "id")
       case "category_asc": return (a.category ?? "").localeCompare(b.category ?? "", "id")
       case "code_asc": return (a.classificationCode ?? "").localeCompare(b.classificationCode ?? "", "id")
       // "Tahun Terbaru" / "Tahun Terlama" → sort by the document's year field (integer)
       case "year_desc": return (b.year ?? 0) - (a.year ?? 0)
-      case "year_asc":  return (a.year ?? 0) - (b.year ?? 0)
+      case "year_asc": return (a.year ?? 0) - (b.year ?? 0)
       default: return 0
     }
   })
@@ -628,7 +628,7 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
     fetch("/api/categories")
       .then((r) => r.json())
       .then((d) => { if (d.success) setDbCategories(d.categories) })
-      .catch(() => {})
+      .catch(() => { })
   }, [])
 
   const allClassificationCodes = useMemo(() => {
@@ -665,7 +665,7 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
     } finally {
       setLoading(false)
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [category, year])
 
   useEffect(() => { void loadDocuments() }, [loadDocuments])
@@ -673,7 +673,7 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
   useEffect(() => {
     const timeout = setTimeout(() => { void loadDocuments(search) }, 400)
     return () => clearTimeout(timeout)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search])
 
   const filteredDocuments = useMemo(() => {
@@ -710,12 +710,12 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
   const handleDelete = useCallback(async (id: string) => {
     const doc = documents.find(d => d.id === id)
     if (!doc) return
-    
+
     setDeleteTargetId(id)
     setDeleteTargetTitle(doc.title)
     setDeleteDialogOpen(true)
   }, [documents])
-  
+
   const handleDeleteSuccess = useCallback(() => {
     setDocuments((prev) => prev.filter((d) => d.id !== deleteTargetId))
     void loadDocuments()
@@ -908,8 +908,15 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="h-8 text-xs rounded-lg gap-1.5 border-border" disabled={filteredDocuments.length === 0}>
-              <Share2 className="w-3.5 h-3.5 text-muted-foreground" />
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 gap-1.5 rounded-lg border-border text-xs font-medium
+    text-muted-foreground hover:bg-secondary hover:text-foreground
+    transition-colors duration-200"
+              disabled={filteredDocuments.length === 0}
+            >
+              <Share2 className="h-3.5 w-3.5" />
               Ekspor
             </Button>
           </DropdownMenuTrigger>

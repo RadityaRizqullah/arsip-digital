@@ -11,13 +11,17 @@ import { Header } from "@/components/dashboard/header"
 export default function LogoutPage() {
   const router = useRouter()
   const [userName, setUserName] = useState<string | null>(null)
+  const [userId, setUserId] = useState<string | null>(null)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
 
   useEffect(() => {
     fetch("/api/me")
       .then((r) => r.json())
       .then((data) => {
-        if (data.success) setUserName(data.user.name)
+        if (data.success) {
+          setUserName(data.user.name)
+          setUserId(data.user.id)
+        }
       })
       .catch(() => {})
   }, [])
@@ -27,6 +31,11 @@ export default function LogoutPage() {
     try {
       await fetch("/api/auth/logout", { method: "POST" })
     } catch (_) {}
+    // Clear all upload job localStorage keys for this user and the legacy unscoped key
+    try {
+      if (userId) localStorage.removeItem(`upload_active_job_id_${userId}`)
+      localStorage.removeItem("upload_active_job_id")
+    } catch {}
     router.push("/login")
   }
 

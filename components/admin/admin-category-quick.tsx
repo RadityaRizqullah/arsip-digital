@@ -31,10 +31,15 @@ export function AdminCategoryQuick({
           </h2>
           <p className="text-xs text-muted-foreground">Kategori dan kode klasifikasi aktif</p>
         </div>
-        <Button variant="ghost" size="sm" asChild className="text-xs text-primary hover:text-primary/90 h-8 font-medium">
+        <Button
+          variant="ghost"
+          size="sm"
+          asChild
+          className="group h-8 text-xs font-medium text-muted-foreground hover:bg-transparent hover:text-primary transition-colors duration-200"
+        >
           <Link href={viewAllHref} className="flex items-center gap-1">
             Kelola
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
           </Link>
         </Button>
       </div>

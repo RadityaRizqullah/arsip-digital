@@ -53,7 +53,7 @@ export function Header({ title, description, actions, badgeText }: HeaderProps) 
           })
         }
       })
-      .catch(() => {})
+      .catch(() => { })
   }, [])
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -118,24 +118,47 @@ export function Header({ title, description, actions, badgeText }: HeaderProps) 
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <div className="space-y-0.5">
-                <DropdownMenuItem className="p-2 rounded cursor-pointer hover:bg-secondary flex gap-2.5 items-start">
-                  <div className="w-7 h-7 rounded bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
+                <DropdownMenuItem
+                  className="flex items-start gap-2.5 p-2 rounded-md cursor-pointer
+    hover:bg-secondary focus:bg-secondary focus:text-foreground
+    transition-colors duration-150"
+                >
+                  <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-600">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
                   </div>
+
                   <div className="flex-1 text-xs">
-                    <p className="font-medium text-foreground">Dokumen Terverifikasi</p>
-                    <p className="text-muted-foreground text-[11px] line-clamp-1">Surat Domisili PT Cahaya Abadi</p>
-                    <span className="text-[10px] text-muted-foreground font-mono">10 menit yang lalu</span>
+                    <p className="font-medium text-foreground">
+                      Dokumen Terverifikasi
+                    </p>
+                    <p className="line-clamp-1 text-[11px] text-muted-foreground">
+                      Surat Domisili PT Cahaya Abadi
+                    </p>
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      10 menit yang lalu
+                    </span>
                   </div>
                 </DropdownMenuItem>
-                <DropdownMenuItem className="p-2 rounded cursor-pointer hover:bg-secondary flex gap-2.5 items-start">
-                  <div className="w-7 h-7 rounded bg-sky-500/10 text-sky-600 flex items-center justify-center shrink-0 mt-0.5">
-                    <FileText className="w-3.5 h-3.5" />
+
+                <DropdownMenuItem
+                  className="flex items-start gap-2.5 p-2 rounded-md cursor-pointer
+    hover:bg-secondary focus:bg-secondary focus:text-foreground
+    transition-colors duration-150"
+                >
+                  <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-sky-500/10 text-sky-600">
+                    <FileText className="h-3.5 w-3.5" />
                   </div>
+
                   <div className="flex-1 text-xs">
-                    <p className="font-medium text-foreground">OCR Selesai Diproses</p>
-                    <p className="text-muted-foreground text-[11px] line-clamp-1">Surat Pengantar SKCK - Fajar Pratama</p>
-                    <span className="text-[10px] text-muted-foreground font-mono">30 menit yang lalu</span>
+                    <p className="font-medium text-foreground">
+                      OCR Selesai Diproses
+                    </p>
+                    <p className="line-clamp-1 text-[11px] text-muted-foreground">
+                      Surat Pengantar SKCK - Fajar Pratama
+                    </p>
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      30 menit yang lalu
+                    </span>
                   </div>
                 </DropdownMenuItem>
               </div>

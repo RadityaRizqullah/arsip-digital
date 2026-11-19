@@ -107,7 +107,7 @@ export async function POST(req: NextRequest) {
     const job = await prisma.documentUploadJob.create({
       data: {
         id: jobId,
-        userId: user?.id ?? null,
+        userId: user.id,
         status: "uploaded",
         currentStep: 1,
         progress: 0,

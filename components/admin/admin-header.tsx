@@ -54,7 +54,7 @@ export function AdminHeader({ title, description, actions, badgeText }: AdminHea
           })
         }
       })
-      .catch(() => {})
+      .catch(() => { })
   }, [])
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -112,15 +112,21 @@ export function AdminHeader({ title, description, actions, badgeText }: AdminHea
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <div className="space-y-0.5">
-                <DropdownMenuItem className="flex flex-col items-start gap-1 p-2 rounded cursor-pointer hover:bg-secondary">
+                <DropdownMenuItem
+                  className="flex flex-col items-start gap-1 p-2 rounded-md cursor-pointer
+    hover:bg-secondary focus:bg-secondary focus:text-foreground
+    transition-colors duration-150"
+                >
                   <div className="flex items-center gap-2 text-xs font-medium text-foreground">
-                    <FileText className="w-3.5 h-3.5 text-primary" />
+                    <FileText className="h-3.5 w-3.5 text-primary shrink-0" />
                     <span>Dokumen Masuk Menunggu Validasi</span>
                   </div>
-                  <span className="text-[11px] text-muted-foreground pl-5.5">
+
+                  <span className="text-[11px] text-muted-foreground pl-[22px]">
                     Surat Keterangan Usaha - Warung Barokah
                   </span>
-                  <span className="text-[10px] text-muted-foreground pl-5.5 font-mono">
+
+                  <span className="text-[10px] text-muted-foreground pl-[22px] font-mono">
                     10 menit yang lalu
                   </span>
                 </DropdownMenuItem>

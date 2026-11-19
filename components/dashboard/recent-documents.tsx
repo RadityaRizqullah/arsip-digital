@@ -71,10 +71,15 @@ export function RecentDocuments({ docs, viewAllHref = "/documents" }: RecentDocu
           <h2 className="text-sm font-semibold text-foreground">Arsip Dokumen Terbaru</h2>
           <p className="text-xs text-muted-foreground">Berkas masuk yang baru saja diproses ke dalam pangkalan data</p>
         </div>
-        <Button variant="ghost" size="sm" asChild className="text-xs text-primary hover:text-primary/90 h-8">
-          <Link href={viewAllHref} className="flex items-center gap-1 font-medium">
+        <Button
+          variant="ghost"
+          size="sm"
+          asChild
+          className="h-8 text-xs text-muted-foreground hover:bg-transparent hover:text-primary transition-colors"
+        >
+          <Link href={viewAllHref} className="flex items-center gap-1 font-medium no-underline">
             Buka Semua Arsip
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </Button>
       </div>
@@ -134,10 +139,11 @@ export function RecentDocuments({ docs, viewAllHref = "/documents" }: RecentDocu
                       variant="ghost"
                       size="sm"
                       asChild
-                      className="h-7 px-2 text-xs text-primary hover:bg-secondary rounded"
+                      className="group h-7 rounded px-2 text-xs font-medium text-muted-foreground
+  hover:bg-transparent hover:text-primary transition-colors duration-200"
                     >
-                      <Link href={`/documents/${doc.id}`}>
-                        <Eye className="w-3.5 h-3.5 mr-1" />
+                      <Link href={`/documents/${doc.id}`} className="flex items-center">
+                        <Eye className="mr-1 h-3.5 w-3.5 transition-transform duration-200 group-hover:scale-110" />
                         Detail
                       </Link>
                     </Button>

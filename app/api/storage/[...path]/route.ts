@@ -3,12 +3,13 @@
  *
  * Serves files from storage/ with path traversal protection.
  * Handles both structured paths (temp/<id>/original.pdf, documents/<id>/original.pdf)
- * and is auth-aware: temp files are internal, documents are user-accessible.
+ * and is auth-aware: temp files are restricted to their owning user.
  */
 
 import { NextRequest, NextResponse } from "next/server"
 import { absFromRel } from "@/lib/storage"
 import { currentUser } from "@/lib/auth"
+import prisma from "@/lib/db"
 import path from "path"
 import fs from "fs"
 
@@ -58,6 +59,20 @@ export async function GET(
       absPath = absFromRel(relPath)
     } catch {
       return NextResponse.json({ error: "Invalid path" }, { status: 400 })
+    }
+
+    // ── Ownership check for temp files ────────────────────────────────────────
+    // Temp paths have the form: temp/<jobId>/original.<ext>
+    // Verify the job belongs to the requesting user before serving.
+    if (segments[0] === "temp" && segments.length >= 2) {
+      const jobId = segments[1]
+      const job = await prisma.documentUploadJob.findUnique({
+        where: { id: jobId },
+        select: { userId: true },
+      })
+      if (!job || job.userId !== user.id) {
+        return NextResponse.json({ error: "File not found" }, { status: 404 })
+      }
     }
 
     if (!fs.existsSync(absPath)) {

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import prisma from "@/lib/db"
+import { currentUser } from "@/lib/auth"
 import { suggestDocumentMetadata } from "@/lib/llm"
 import fs from "fs"
 import path from "path"
@@ -122,16 +123,18 @@ async function runProcessing(jobId: string): Promise<void> {
   }
 }
 
-// POST /api/upload-jobs/[id]/process — trigger background processing
+// POST /api/upload-jobs/[id]/process — trigger background processing (owner only)
 export async function POST(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await params
+    const user = await currentUser()
+    if (!user) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
 
     const job = await prisma.documentUploadJob.findUnique({ where: { id } })
-    if (!job) {
+    if (!job || job.userId !== user.id) {
       return NextResponse.json({ success: false, error: "Job not found" }, { status: 404 })
     }
 
@@ -167,16 +170,18 @@ export async function POST(
   }
 }
 
-// POST /api/upload-jobs/[id]/process?action=retry — retry after failure
+// POST /api/upload-jobs/[id]/process?action=retry — retry after failure (owner only)
 export async function PUT(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await params
+    const user = await currentUser()
+    if (!user) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
 
     const job = await prisma.documentUploadJob.findUnique({ where: { id } })
-    if (!job) return NextResponse.json({ success: false, error: "Job not found" }, { status: 404 })
+    if (!job || job.userId !== user.id) return NextResponse.json({ success: false, error: "Job not found" }, { status: 404 })
     if (job.status !== "failed") {
       return NextResponse.json({ success: false, error: "Only failed jobs can be retried." }, { status: 400 })
     }

@@ -40,7 +40,7 @@ export async function POST(
 
     // ── 1. Fetch and validate the job ──────────────────────────────────────
     const job = await prisma.documentUploadJob.findUnique({ where: { id: jobId } })
-    if (!job) {
+    if (!job || job.userId !== user.id) {
       return NextResponse.json({ success: false, error: "Job not found" }, { status: 404 })
     }
     if (job.status === "completed") {

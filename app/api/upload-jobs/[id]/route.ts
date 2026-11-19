@@ -7,18 +7,26 @@ import fs from "fs"
 
 export const dynamic = "force-dynamic"
 
-// GET /api/upload-jobs/[id] — fetch current job state
+// GET /api/upload-jobs/[id] — fetch current job state (owner only)
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await params
+    const user = await currentUser()
+    if (!user) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
+
     const job = await prisma.documentUploadJob.findUnique({
       where: { id },
     })
 
     if (!job) {
+      return NextResponse.json({ success: false, error: "Job not found" }, { status: 404 })
+    }
+
+    // Ownership check — job must belong to the requesting user
+    if (job.userId !== user.id) {
       return NextResponse.json({ success: false, error: "Job not found" }, { status: 404 })
     }
 
@@ -29,13 +37,21 @@ export async function GET(
   }
 }
 
-// PATCH /api/upload-jobs/[id] — update wizard step / final metadata from frontend
+// PATCH /api/upload-jobs/[id] — update wizard step / final metadata from frontend (owner only)
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await params
+    const user = await currentUser()
+    if (!user) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
+
+    const existing = await prisma.documentUploadJob.findUnique({ where: { id } })
+    if (!existing || existing.userId !== user.id) {
+      return NextResponse.json({ success: false, error: "Job not found" }, { status: 404 })
+    }
+
     const body = await req.json()
 
     const allowedFields: Record<string, boolean> = {
@@ -66,16 +82,18 @@ export async function PATCH(
   }
 }
 
-// DELETE /api/upload-jobs/[id] — cancel a job and clean up its temp file
+// DELETE /api/upload-jobs/[id] — cancel a job and clean up its temp file (owner only)
 export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await params
+    const user = await currentUser()
+    if (!user) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
 
     const job = await prisma.documentUploadJob.findUnique({ where: { id } })
-    if (!job) {
+    if (!job || job.userId !== user.id) {
       return NextResponse.json({ success: false, error: "Job not found" }, { status: 404 })
     }
 

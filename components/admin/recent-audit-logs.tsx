@@ -67,10 +67,15 @@ export function RecentAuditLogs({ logs, viewAllHref = "/admin/audit-log" }: Rece
             Rekam jejak tindakan pegawai, autentikasi, dan perubahan arsip
           </p>
         </div>
-        <Button variant="ghost" size="sm" asChild className="text-xs text-primary hover:text-primary/90 h-8 font-medium">
+        <Button
+          variant="ghost"
+          size="sm"
+          asChild
+          className="h-8 text-xs font-medium text-muted-foreground hover:bg-transparent hover:text-primary transition-colors duration-200"
+        >
           <Link href={viewAllHref} className="flex items-center gap-1">
             Lihat Semua Log
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
           </Link>
         </Button>
       </div>
