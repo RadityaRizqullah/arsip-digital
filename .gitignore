@@ -18,6 +18,7 @@ yarn-error.log*
 
 # env files
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -35,5 +36,7 @@ next-env.d.ts
 !/storage/temp/.gitkeep
 /storage/documents/**
 !/storage/documents/.gitkeep
+/storage/trash/**
+!/storage/trash/.gitkeep
 
 python/__pycache__/
