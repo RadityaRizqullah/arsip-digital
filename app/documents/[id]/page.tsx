@@ -3,6 +3,7 @@ import { Header } from "@/components/dashboard/header"
 import { DocumentDetailContent } from "@/components/documents/document-detail-content"
 import prisma from "@/lib/db"
 import { notFound } from "next/navigation"
+import type { ArchiveDocument } from "@/lib/document-types"
 
 interface DocumentDetailPageProps {
   params: Promise<{ id: string }>
@@ -18,7 +19,7 @@ export default async function DocumentDetailPage({ params }: DocumentDetailPageP
       <div className="hidden lg:block"><Sidebar /></div>
       <main className="flex-1 w-full min-w-0 p-3 md:p-4 lg:p-6 lg:ml-64">
         <Header title={doc.title} description={`Nomor Surat: ${doc.documentNumber || "-"} • Kategori: ${doc.category}`} />
-        <div className="mt-4 md:mt-5"><DocumentDetailContent document={doc} /></div>
+        <div className="mt-4 md:mt-5"><DocumentDetailContent document={doc as unknown as ArchiveDocument} /></div>
       </main>
     </div>
   )

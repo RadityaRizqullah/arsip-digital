@@ -24,21 +24,19 @@ export async function POST(req: NextRequest) {
     let deletedCount = 0
     let errorCount = 0
 
-    // Start a transaction for atomic operations
-    const results = await prisma.$transaction(
-      documents.map((doc) =>
-        prisma.document.delete({ where: { id: doc.id } }).catch(() => null)
-      )
-    )
-
     // Delete files from storage and audit
     const { deleteDocumentStorage } = await import("@/lib/storage")
 
-    for (let i = 0; i < documents.length; i++) {
-      const doc = documents[i]
-      const result = results[i]
+    for (const doc of documents) {
+      let deleted = false
+      try {
+        await prisma.document.delete({ where: { id: doc.id } })
+        deleted = true
+      } catch {
+        errorCount++
+      }
 
-      if (result !== null) {
+      if (deleted) {
         // Physical directory deletion from storage/documents/{id}/
         const storageResult = deleteDocumentStorage(doc.id, doc.storagePath)
         if (!storageResult.success) {
@@ -61,8 +59,6 @@ export async function POST(req: NextRequest) {
         }
 
         deletedCount++
-      } else {
-        errorCount++
       }
     }
 

@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
       prisma.user.update({ where: { id: user.id }, data: { lastLogin: new Date() } }),
       prisma.session.create({ data: { token, userId: user.id, expiresAt, ipAddress } }),
     ])
-    await audit(user, "login", "Autentikasi Pengguna", "Sistem E-Arsip", "Login berhasil", req)
+    await audit(user as CurrentUser, "login", "Autentikasi Pengguna", "Sistem E-Arsip", "Login berhasil", req)
 
     const response = NextResponse.json({ success: true, user: { id: user.id, name: user.name, role: user.role } as CurrentUser })
     

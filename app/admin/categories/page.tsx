@@ -632,7 +632,7 @@ export default function AdminCategoriesPage() {
                 </div>
               </div>
               <DialogFooter className="gap-2">
-                <Button variant="outline" onClick={() => setIsAddOpen(false)} className="text-xs h-8">
+                <Button type="button" variant="outline" onClick={() => setIsAddOpen(false)} className="text-xs h-8">
                   Batal
                 </Button>
                 <Button type="submit" className="text-xs h-8 gap-1.5" disabled={isLoading}>
@@ -732,7 +732,7 @@ export default function AdminCategoriesPage() {
                 </div>
               </div>
               <DialogFooter className="gap-2">
-                <Button variant="outline" onClick={() => setEditingCat(null)} className="text-xs h-8">
+                <Button type="button" variant="outline" onClick={() => setEditingCat(null)} className="text-xs h-8">
                   Batal
                 </Button>
                 <Button type="submit" className="text-xs h-8 gap-1.5" disabled={isLoading}>

@@ -53,8 +53,24 @@ export function parseLLMResponse(rawText: string): string {
   if (trimmed.startsWith("{")) {
     try {
       const data = JSON.parse(trimmed)
+
+      // OpenRouter can return 200 OK with an `error` body (mid-stream provider failure).
+      if (data.error) {
+        const errMsg = data.error?.message ?? JSON.stringify(data.error)
+        const code: number | undefined = data.error?.code
+        if (code === 429) throw new Error(`LLM API: rate limited (429) — ${errMsg}`)
+        if (code === 402) throw new Error(`LLM API: insufficient credits (402) — ${errMsg}`)
+        if (code === 403) throw new Error(`LLM API: access denied (403) — ${errMsg}`)
+        throw new Error(`LLM API provider error: ${errMsg}`)
+      }
+
       const choice = data.choices?.[0]
       if (choice) {
+        // Mid-stream error embedded in a choice (finish_reason: "error").
+        if (choice.finish_reason === "error" && choice.error) {
+          const errMsg = choice.error?.message ?? JSON.stringify(choice.error)
+          throw new Error(`LLM API provider error: ${errMsg}`)
+        }
         const content =
           choice.message?.content ??
           choice.message?.reasoning ??
@@ -62,7 +78,9 @@ export function parseLLMResponse(rawText: string): string {
           ""
         if (content) return content
       }
-    } catch {
+    } catch (e) {
+      // Re-throw structured errors from the block above; fall through only on parse failures.
+      if (e instanceof Error && e.message.startsWith("LLM API")) throw e
       // Fall through to SSE parser if JSON parsing failed
     }
   }
@@ -83,8 +101,22 @@ export function parseLLMResponse(rawText: string): string {
 
     try {
       const chunk = JSON.parse(dataStr)
+
+      // Mid-stream error event (top-level error field or finish_reason: "error").
+      if (chunk.error) {
+        const errMsg = chunk.error?.message ?? JSON.stringify(chunk.error)
+        const code: number | undefined = chunk.error?.code
+        if (code === 429) throw new Error(`LLM API: rate limited (429) — ${errMsg}`)
+        if (code === 402) throw new Error(`LLM API: insufficient credits (402) — ${errMsg}`)
+        throw new Error(`LLM API provider error: ${errMsg}`)
+      }
+
       const choice = chunk.choices?.[0]
       if (!choice) continue
+
+      if (choice.finish_reason === "error" && choice.error) {
+        throw new Error(`LLM API provider error: ${choice.error?.message ?? JSON.stringify(choice.error)}`)
+      }
 
       const delta = choice.delta ?? choice.message
       if (delta) {
@@ -97,7 +129,8 @@ export function parseLLMResponse(rawText: string): string {
       } else if (typeof choice.text === "string") {
         contentAccumulator += choice.text
       }
-    } catch {
+    } catch (e) {
+      if (e instanceof Error && e.message.startsWith("LLM API")) throw e
       // Ignore keep-alive comments or unparseable chunks
     }
   }
@@ -121,43 +154,102 @@ export function parseLLMResponse(rawText: string): string {
   throw new Error("Invalid LLM response structure: unable to extract text content")
 }
 
+/** Sleep for `ms` milliseconds. */
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+/** Human-readable error for common LLM API failures. */
+function friendlyLlmError(status: number, body: string): string {
+  const isHtml = body.trimStart().startsWith("<")
+  let orMessage: string | null = null
+  if (!isHtml) {
+    try {
+      const parsed = JSON.parse(body)
+      orMessage = parsed?.error?.message ?? null
+    } catch {
+      // ignore
+    }
+  }
+
+  switch (status) {
+    case 402:
+      return `LLM API: insufficient credits (402). Add credits at https://openrouter.ai/credits. ${orMessage ?? ""}`
+    case 403:
+      return `LLM API: access denied (403) — budget or guardrail limit exceeded. ${orMessage ?? ""}`
+    case 429:
+      return `LLM API: rate limited (429) — too many requests. Request will be retried.`
+    case 503:
+      return `LLM API: service unavailable (503). Request will be retried.`
+    default:
+      return isHtml
+        ? `LLM API: unexpected HTML response (HTTP ${status}) — likely a rate-limit or CDN error page.`
+        : `LLM API error ${status}: ${orMessage ?? body.slice(0, 300)}`
+  }
+}
+
 export async function callLLM(
   systemPrompt: string,
   userPrompt: string
 ): Promise<string> {
   const { apiKey, baseUrl, model, siteUrl } = getConfig()
 
-  // ponytail: stream=false sent in request, but parseLLMResponse decodes SSE if model streams anyway.
-  // Upgrade path: switch to ReadableStream reader if real-time UI streaming is required.
-  const response = await fetch(`${baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-      "HTTP-Referer": siteUrl,
-    },
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-      temperature: 0.2,
-      // Generous budget so reasoning models still emit content after thinking.
-      max_tokens: 4096,
-      stream: false,
-      // Suppress reasoning tokens in the response (OpenRouter-specific hint).
-      include_reasoning: false,
-    }),
-  })
+  const MAX_ATTEMPTS = 3
+  const RETRYABLE = new Set([429, 503])
 
-  if (!response.ok) {
-    const error = await response.text()
-    throw new Error(`LLM API error ${response.status}: ${error}`)
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    // ponytail: stream=false sent in request, but parseLLMResponse decodes SSE if model streams anyway.
+    // Upgrade path: switch to ReadableStream reader if real-time UI streaming is required.
+    const response = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer": siteUrl,
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+        temperature: 0.2,
+        // Generous budget so reasoning models still emit content after thinking.
+        max_tokens: 4096,
+        stream: false,
+        // Suppress reasoning tokens in the response (OpenRouter-specific hint).
+        include_reasoning: false,
+      }),
+    })
+
+    // Always read body as text so we can handle HTML error pages.
+    const rawText = await response.text()
+
+    if (!response.ok) {
+      const msg = friendlyLlmError(response.status, rawText)
+      if (RETRYABLE.has(response.status) && attempt < MAX_ATTEMPTS) {
+        const retryAfterSec = Number(response.headers.get("Retry-After"))
+        const waitMs = Number.isFinite(retryAfterSec) && retryAfterSec > 0
+          ? retryAfterSec * 1000
+          : 1000 * 2 ** (attempt - 1)
+        await sleep(waitMs)
+        continue
+      }
+      throw new Error(msg)
+    }
+
+    // Guard against HTML "error pages" with a 200 status (CDN interceptors).
+    if (rawText.trimStart().startsWith("<")) {
+      throw new Error(
+        `LLM API: received HTML instead of JSON (HTTP ${response.status}) — ` +
+        "likely a CDN rate-limit or maintenance page."
+      )
+    }
+
+    return parseLLMResponse(rawText)
   }
 
-  const rawText = await response.text()
-  return parseLLMResponse(rawText)
+  throw new Error(`LLM API: failed after ${MAX_ATTEMPTS} attempts`)
 }
 
 // Category and Lokasi Simpan are intentionally excluded from AI suggestions:

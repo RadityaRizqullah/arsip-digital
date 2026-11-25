@@ -222,7 +222,7 @@ export default function DeletionRequestsPage() {
       </div>
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden lg:pl-64">
-        <AdminHeader />
+        <AdminHeader title="Persetujuan Hapus Dokumen" description="Kelola permintaan penghapusan dokumen" />
 
         <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 space-y-6">
           {/* Header Banner */}

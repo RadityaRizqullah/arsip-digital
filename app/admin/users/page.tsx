@@ -616,7 +616,7 @@ export default function AdminUsersPage() {
                 Reset Kata Sandi Pegawai
               </DialogTitle>
               <DialogDescription className="text-xs">
-                Buat kata sandi sementara baru untuk aparatur kelurahan.
+                Buat kata sandi PERMANEN untuk aparatur kelurahan.
               </DialogDescription>
             </DialogHeader>
 
@@ -630,16 +630,13 @@ export default function AdminUsersPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">Kata Sandi Baru Sementara</Label>
+                  <Label className="text-xs font-semibold">Kata Sandi Baru</Label>
                   <Input
                     required
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     className="text-xs h-9 font-mono"
                   />
-                  <span className="text-[10px] text-muted-foreground">
-                    Pegawai akan diminta mengganti kata sandi saat login pertama kali.
-                  </span>
                 </div>
 
                 <DialogFooter className="pt-2 gap-2">
