@@ -116,6 +116,7 @@ model Document {
   thumbnailPath      String?
   thumbnailUrl       String?                @map("thumbnailUrl")
   deletionRequests   DocumentDeletionRequest[]
+  embeddingSkipped   Boolean                @default(false) @map("embedding_skipped")
 
   @@index([category])
   @@index([year])
