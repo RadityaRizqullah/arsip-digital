@@ -10,20 +10,28 @@ Install these before running setup:
 
 | Tool | Version | Notes |
 |---|---|---|
-| [Git](https://git-scm.com/) | any | clone the repo |
-| [Python](https://python.org/downloads) | **3.12** | must be on PATH |
-| [Node.js](https://nodejs.org) | 18+ | includes npm |
-| [PostgreSQL](https://www.postgresql.org/download/) | 14+ | with **pgvector** extension |
-| NVIDIA GPU + CUDA | optional | PaddleOCR runs on CPU if absent |
+| [Git](https://git-scm.com/) | any | Clone the repository |
+| [Python](https://python.org/downloads) | **3.12** | Must be available on PATH |
+| [Node.js](https://nodejs.org) | 18+ | Includes npm |
+| [PostgreSQL](https://www.postgresql.org/download/) | 14+ | Requires the **pgvector** extension |
+| NVIDIA GPU + CUDA | optional | PaddleOCR runs on CPU if unavailable |
 
-> **pgvector** — after installing PostgreSQL, run once in psql:
+> **pgvector setup**
+>
+> Before enabling the pgvector extension in PostgreSQL, follow the official installation instructions:
+>
+> **[pgvector – Official GitHub Repository](https://github.com/pgvector/pgvector)**
+>
+> Once pgvector is successfully installed and available in your PostgreSQL instance, execute the following SQL command in `psql`:
+>
 > ```sql
 > CREATE EXTENSION IF NOT EXISTS vector;
 > ```
 
-`pnpm` is **auto-installed** by setup if missing.
+`pnpm` is **automatically installed** by the setup process if it is missing.
 
 ---
+
 
 ## Quick Start (Windows)
 
