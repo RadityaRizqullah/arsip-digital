@@ -160,18 +160,48 @@ if (Test-Path $nmDir) {
     Write-OK "pnpm install done"
 }
 
-# -- 6. Prisma migrations -----------------------------------------------------
+# -- 6. Prisma migrations & seed ----------------------------------------------
 
-Write-Header "Prisma migrations"
+Write-Header "Database schema & initial seed"
 
-Write-Step "Running prisma migrate deploy..."
+Write-Step "Applying Prisma migrations to create tables (users, documents, etc.)..."
 Push-Location $Root
+$dbSetupOk = $false
 try {
     & pnpm prisma migrate deploy
-    Write-OK "Migrations applied"
-} catch {
-    Write-Warn "prisma migrate deploy failed - check DATABASE_URL and retry:"
-    Write-Warn "  pnpm prisma migrate deploy"
+    if ($LASTEXITCODE -eq 0) {
+        $dbSetupOk = $true
+        Write-OK "Migrations applied successfully"
+    }
+} catch { }
+
+if (-not $dbSetupOk) {
+    Write-Step "Falling back to prisma db push to sync schema..."
+    try {
+        & pnpm prisma db push --skip-generate
+        if ($LASTEXITCODE -eq 0) {
+            $dbSetupOk = $true
+            Write-OK "Database schema synchronized via prisma db push"
+        }
+    } catch { }
+}
+
+if ($dbSetupOk) {
+    Write-Step "Seeding initial users (admin & asn)..."
+    try {
+        & pnpm prisma db seed
+        if ($LASTEXITCODE -eq 0) {
+            Write-OK "Initial users seeded (admin & asn)"
+        } else {
+            Write-Warn "prisma db seed failed - retry manually: pnpm prisma db seed"
+        }
+    } catch {
+        Write-Warn "prisma db seed failed - check DATABASE_URL and retry:"
+        Write-Warn "  pnpm prisma db seed"
+    }
+} else {
+    Write-Warn "Database migration/push failed - ensure PostgreSQL is running and DATABASE_URL in .env is correct."
+    Write-Warn "Once .env is set, run 'pnpm db:setup' or re-run setup.bat"
 }
 Pop-Location
 
@@ -281,5 +311,9 @@ Write-Host "  Setup complete!" -ForegroundColor Green
 Write-Host ""
 Write-Host "  OCR Backend  ->  http://127.0.0.1:8765" -ForegroundColor Green
 Write-Host "  Frontend     ->  http://localhost:3000" -ForegroundColor Green
+Write-Host ""
+Write-Host "  Test accounts (once seeded):" -ForegroundColor Cyan
+Write-Host "    Admin : identifier = admin | password = admin123" -ForegroundColor Cyan
+Write-Host "    ASN   : identifier = asn   | password = asn123" -ForegroundColor Cyan
 Write-Host "==============================================" -ForegroundColor Green
 Write-Host ""

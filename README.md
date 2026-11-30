@@ -39,7 +39,7 @@ That's it. `setup.bat` will:
 2. Auto-install `pnpm` if missing
 3. Copy `.env.example` → `.env` (skipped if `.env` already exists)
 4. Install Node.js dependencies (`pnpm install`)
-5. Run Prisma migrations (`pnpm prisma migrate deploy`)
+5. Run Prisma migrations and seed initial test accounts (`admin` and `asn`)
 6. Create Python venv at `.venv-ocr/`
 7. Install all Python dependencies (see below)
 8. Detect NVIDIA GPU → install `paddlepaddle-gpu` or fall back to CPU `paddlepaddle`
@@ -87,6 +87,49 @@ To scan documents from a phone on the same Wi-Fi:
    NEXT_PUBLIC_OCR_CAPTURE_HOST=http://192.168.1.X:8765
    ```
 3. Allow port `8765` through Windows Firewall if prompted
+
+---
+
+## Database Setup & Initial Accounts (Admin & ASN)
+
+When setting up a fresh clone, the database tables (`users`, `documents`, `sessions`, etc.) must be created before seeding test users.
+
+### Automatic (Recommended)
+
+After setting your `DATABASE_URL` in `.env`, simply re-run:
+```bat
+.\setup.bat
+```
+`setup.bat` will automatically apply the initial migrations (or push schema if needed), create all tables, and seed the default `admin` and `asn` test accounts.
+
+### Manual Setup
+
+If you prefer running terminal commands manually after configuring `.env`:
+
+**Single command:**
+```bat
+pnpm db:setup
+```
+
+**Or step-by-step:**
+```bat
+# 1. Create tables in PostgreSQL
+pnpm prisma migrate deploy
+
+# (Alternative if migrate is desynced: pnpm prisma db push)
+
+# 2. Seed initial admin and asn accounts
+pnpm prisma db seed
+```
+
+### Default Test Credentials
+
+| Role | Username / Identifier | Password | Access / Landing URL |
+|---|---|---|---|
+| **Admin** | `admin` | `admin123` | Full admin management (`/admin`) |
+| **ASN** | `asn` | `asn123` | Staff document operations (`/`) |
+
+> Note: To override default seed passwords, set `SEED_ADMIN_PASSWORD` and/or `SEED_ASN_PASSWORD` in `.env` before running the seed command.
 
 ---
 
