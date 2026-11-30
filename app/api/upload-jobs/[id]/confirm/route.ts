@@ -137,22 +137,28 @@ export async function POST(
       initialThumbnailUrl = fileUrl
     }
 
-    // Generate embedding (non-critical)
-    const textToEmbed = buildDocumentText({
-      title: String(title),
-      documentNumber: String(documentNumber ?? ""),
-      category: String(category),
-      year: String(year),
-      date: String(date ?? ""),
-      applicantName: String(applicantName ?? ""),
-      applicantNik: String(applicantNik ?? ""),
-      rtRw: "",
-      description: String(description ?? ""),
-      tags: String(tags ?? ""),
-      ocrText: String(ocrFullText ?? ""),
-    })
+    // Gate embedding: check semantic_search_enabled setting
+    // ponytail: inline setting fetch; extract if more routes need setting evaluation
+    const semanticSetting = await prisma.setting.findUnique({ where: { key: "semantic_search_enabled" } })
+    const semanticSearchEnabled = semanticSetting?.value !== "false"
+
     let embedding: number[] | null = null
-    try { embedding = await generateEmbedding(textToEmbed) } catch { embedding = null }
+    if (semanticSearchEnabled) {
+      const textToEmbed = buildDocumentText({
+        title: String(title),
+        documentNumber: String(documentNumber ?? ""),
+        category: String(category),
+        year: String(year),
+        date: String(date ?? ""),
+        applicantName: String(applicantName ?? ""),
+        applicantNik: String(applicantNik ?? ""),
+        rtRw: "",
+        description: String(description ?? ""),
+        tags: String(tags ?? ""),
+        ocrText: String(ocrFullText ?? ""),
+      })
+      try { embedding = await generateEmbedding(textToEmbed) } catch { embedding = null }
+    }
 
     const tagsArray = (String(tags ?? ""))
       .split(",").map((t) => t.trim()).filter(Boolean)
@@ -185,6 +191,7 @@ export async function POST(
             ocrConfidence: ocrConfidence ? Number(ocrConfidence) : 0,
             thumbnailUrl: initialThumbnailUrl,
             status: "active",
+            embeddingSkipped: !semanticSearchEnabled,
           },
           select: { id: true, createdAt: true },
         })

@@ -110,7 +110,7 @@ export async function GET(req: NextRequest) {
         orderBy: { createdAt: "desc" },
         skip: offset,
         take: limit,
-        select: { id: true, title: true, documentNumber: true, category: true, classificationCode: true, year: true, date: true, fileType: true, fileSize: true, fileUrl: true, storagePath: true, uploadedBy: true, status: true, deletionStatus: true, applicantName: true, applicantNik: true, rtRw: true, verifiedBy: true, version: true, description: true, tags: true, ocrSnippet: true, storageLocation: true, ocrConfidence: true, thumbnailUrl: true, createdAt: true, updatedAt: true },
+        select: { id: true, title: true, documentNumber: true, category: true, classificationCode: true, year: true, date: true, fileType: true, fileSize: true, fileUrl: true, storagePath: true, uploadedBy: true, status: true, deletionStatus: true, applicantName: true, applicantNik: true, rtRw: true, verifiedBy: true, version: true, description: true, tags: true, ocrSnippet: true, storageLocation: true, ocrConfidence: true, thumbnailUrl: true, createdAt: true, updatedAt: true, embeddingSkipped: true },
       }),
       prisma.document.count({ where }),
     ])

@@ -100,6 +100,12 @@ Domain terminology for E-Arsip Kelurahan Duren Tiga.
 
 ---
 
+## Embedding Skipped
+
+**Noun.** The state of a Document uploaded while Semantic Search was disabled. Marked by `Document.embeddingSkipped: true`. Such documents are invisible to Semantic Search until an admin triggers "Embed Now", which runs OCR on the stored file and generates the embedding.
+
+---
+
 ## OCR (Optical Character Recognition)
 
 **Noun/Verb.** The process of extracting text from scanned images or PDFs using PaddleOCR. The extracted text is stored in `ocrFullText` (complete extraction) and `ocrSnippet` (first 500 chars for preview).
@@ -134,7 +140,7 @@ Domain terminology for E-Arsip Kelurahan Duren Tiga.
 
 ## Semantic Search
 
-**Noun.** AI-powered document search using vector similarity (cosine distance on embeddings). Finds documents by meaning rather than exact keyword match.
+**Noun.** AI-powered document search using vector similarity (cosine distance on embeddings). Finds documents by meaning rather than exact keyword match. Can be disabled system-wide by an Admin in settings; while disabled, searches cannot be performed, and documents uploaded during this period are excluded from search until re-indexed via "Embed Now".
 
 *Pre-filtered by year/category for performance on 50k+ document datasets.*
 

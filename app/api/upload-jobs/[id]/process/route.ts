@@ -29,6 +29,29 @@ async function runProcessing(jobId: string): Promise<void> {
   let job = await prisma.documentUploadJob.findUnique({ where: { id: jobId } })
   if (!job) return
 
+  // Gate OCR: read both feature settings
+  const [semanticSetting, aiSetting] = await Promise.all([
+    prisma.setting.findUnique({ where: { key: "semantic_search_enabled" } }),
+    prisma.setting.findUnique({ where: { key: "ai_suggest_enabled" } }),
+  ])
+  const semanticEnabled = semanticSetting?.value !== "false"
+  const aiEnabled = aiSetting?.value !== "false"
+
+  // When both settings disabled: skip OCR entirely and advance directly to awaiting_review step 4
+  // ponytail: inline setting check; extract helper if more pipeline stages get gated
+  if (!semanticEnabled && !aiEnabled) {
+    await prisma.documentUploadJob.update({
+      where: { id: jobId },
+      data: {
+        status: "awaiting_review",
+        progress: 100,
+        currentStep: 4,
+        extractedText: "",
+      },
+    })
+    return
+  }
+
   // ── OCR ──────────────────────────────────────────────────────────────────
   let extractedText = ""
   let ocrEngine: string | null = null
@@ -90,9 +113,6 @@ async function runProcessing(jobId: string): Promise<void> {
 
   // ── AI Suggest ───────────────────────────────────────────────────────────
   try {
-    const aiSuggestSetting = await prisma.setting.findUnique({ where: { key: "ai_suggest_enabled" } })
-    const aiEnabled = aiSuggestSetting?.value !== "false"
-
     let suggestedMetadata = null
     if (aiEnabled && extractedText.trim().length >= 20) {
       suggestedMetadata = await suggestDocumentMetadata(extractedText.trim())

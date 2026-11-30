@@ -69,6 +69,22 @@ export function AiSearchContent() {
   const [filterYear, setFilterYear] = useState<string>("all")
   const [filterCategory, setFilterCategory] = useState<string>("all")
   const [dbCategories, setDbCategories] = useState<{ id: string; name: string }[]>([])
+  const [semanticEnabled, setSemanticEnabled] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    fetch("/api/settings")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success && d.settings) {
+          setSemanticEnabled(d.settings.semantic_search_enabled !== "false")
+        } else {
+          setSemanticEnabled(true)
+        }
+      })
+      .catch(() => {
+        setSemanticEnabled(true)
+      })
+  }, [])
 
   useEffect(() => {
     fetch("/api/categories")
@@ -78,6 +94,7 @@ export function AiSearchContent() {
   }, [])
 
   const handleSearch = async (customQ?: string) => {
+    if (semanticEnabled === false) return
     const qToUse = customQ !== undefined ? customQ : query
     if (!qToUse.trim()) return
 
@@ -117,15 +134,33 @@ export function AiSearchContent() {
   }
 
   useEffect(() => {
-    if (initialQuery) {
+    if (initialQuery && semanticEnabled === true) {
       handleSearch(initialQuery)
     }
-  }, [])
+  }, [initialQuery, semanticEnabled])
 
   const scoreColor = (score: number) => {
     if (score >= 80) return "text-emerald-600 bg-emerald-500/10"
     if (score >= 60) return "text-primary bg-primary/10"
     return "text-amber-600 bg-amber-500/10"
+  }
+
+  if (semanticEnabled === false) {
+    return (
+      <Card className="p-8 text-center max-w-2xl mx-auto space-y-4 border border-border bg-card shadow-2xs">
+        <div className="w-12 h-12 rounded-full bg-amber-500/10 text-amber-600 flex items-center justify-center mx-auto">
+          <AlertCircle className="w-6 h-6" />
+        </div>
+        <div className="space-y-1.5">
+          <h3 className="text-base font-semibold text-foreground">
+            Semantic Search Dinonaktifkan
+          </h3>
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            Semantic Search sedang dinonaktifkan oleh admin. Hubungi administrator untuk mengaktifkannya kembali.
+          </p>
+        </div>
+      </Card>
+    )
   }
 
   return (

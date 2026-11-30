@@ -21,8 +21,9 @@ import {
   Search, Eye, Download, FileText, Calendar, User, CheckCircle2, Clock,
   RotateCcw, LayoutGrid, List, Info, Hash, Folder, ArrowUpDown,
   FileImage, FileSpreadsheet, File,
-  ChevronUp, ChevronDown, Loader2, Trash2, Share2,
+  ChevronUp, ChevronDown, Loader2, Trash2, Share2, Sparkles,
 } from "lucide-react"
+import { useToast } from "@/hooks/use-toast"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -251,6 +252,48 @@ function DetailRow({ icon: Icon, label, value }: { icon: React.ElementType; labe
   )
 }
 
+// ─── Document Embed Hook ───────────────────────────────────────────────────────
+
+function useDocumentEmbed(doc: ArchiveDocument, onEmbedSuccess?: (id: string) => void) {
+  const { toast } = useToast()
+  const [isEmbedding, setIsEmbedding] = useState(false)
+  const [skipped, setSkipped] = useState(Boolean(doc.embeddingSkipped))
+
+  useEffect(() => {
+    setSkipped(Boolean(doc.embeddingSkipped))
+  }, [doc.embeddingSkipped])
+
+  const handleEmbed = async (e: React.MouseEvent) => {
+    e.stopPropagation()
+    if (isEmbedding) return
+    setIsEmbedding(true)
+    try {
+      const res = await fetch(`/api/documents/${doc.id}/embed`, { method: "POST" })
+      const data = await res.json()
+      if (res.ok && data.success) {
+        setSkipped(false)
+        onEmbedSuccess?.(doc.id)
+      } else {
+        toast({
+          variant: "destructive",
+          title: "Gagal Mengindeks",
+          description: data.error || "Gagal melakukan indeks dokumen.",
+        })
+      }
+    } catch {
+      toast({
+        variant: "destructive",
+        title: "Gagal Mengindeks",
+        description: "Tidak dapat terhubung ke server.",
+      })
+    } finally {
+      setIsEmbedding(false)
+    }
+  }
+
+  return { isEmbedding, skipped, handleEmbed }
+}
+
 // ─── Grid Card ───────────────────────────────────────────────────────────────
 
 export function DocumentGridCard({
@@ -259,13 +302,17 @@ export function DocumentGridCard({
   isAdmin = false,
   onDelete,
   deleting = false,
+  onEmbedSuccess,
 }: {
   doc: ArchiveDocument
   onDetail: (doc: ArchiveDocument) => void
   isAdmin?: boolean
   onDelete?: (id: string) => void
   deleting?: boolean
+  onEmbedSuccess?: (id: string) => void
 }) {
+  const { isEmbedding, skipped, handleEmbed } = useDocumentEmbed(doc, onEmbedSuccess)
+
   const url = fileUrl(doc)
   const FileIcon = fileTypeIcon(doc.fileType)
   const catEntry = ARCHIVE_CATEGORIES.find(
@@ -310,6 +357,11 @@ export function DocumentGridCard({
 
         {/* Overlay badges – top right */}
         <div className="absolute right-2 top-2 z-10 flex flex-col items-end gap-1">
+          {isAdmin && skipped && (
+            <span className="rounded-md bg-amber-600 px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm">
+              Belum Diindeks
+            </span>
+          )}
           {doc.category && (
             <span className="rounded-md bg-emerald-700/90 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm shadow-sm">
               {catEntry?.name ?? doc.category}
@@ -362,6 +414,23 @@ export function DocumentGridCard({
             <span>{formatDate(doc.date || doc.createdAt)}</span>
           </div>
         </div>
+
+        {isAdmin && skipped && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="mb-2 w-full text-xs h-7 border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 gap-1.5"
+            onClick={handleEmbed}
+            disabled={isEmbedding}
+          >
+            {isEmbedding ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5" />
+            )}
+            Indeks Sekarang
+          </Button>
+        )}
 
         {/* Actions */}
         <div className="mt-auto grid grid-cols-3 overflow-hidden rounded-lg border border-border">
@@ -425,13 +494,17 @@ export function DocumentListRow({
   isAdmin = false,
   onDelete,
   deleting = false,
+  onEmbedSuccess,
 }: {
   doc: ArchiveDocument
   onDetail: (doc: ArchiveDocument) => void
   isAdmin?: boolean
   onDelete?: (id: string) => void
   deleting?: boolean
+  onEmbedSuccess?: (id: string) => void
 }) {
+  const { isEmbedding, skipped, handleEmbed } = useDocumentEmbed(doc, onEmbedSuccess)
+
   const url = fileUrl(doc)
   const FileIcon = fileTypeIcon(doc.fileType)
   const catEntry = ARCHIVE_CATEGORIES.find(
@@ -450,13 +523,20 @@ export function DocumentListRow({
 
       {/* Title + applicant name */}
       <td className="py-2.5 px-3 max-w-[260px]">
-        <Link
-          href={isAdmin ? "#" : `/documents/${doc.id}`}
-          onClick={isAdmin ? (e) => { e.preventDefault(); onDetail(doc) } : undefined}
-          className="text-[13px] font-medium hover:text-primary transition-colors line-clamp-1 leading-snug block"
-        >
-          {doc.title}
-        </Link>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <Link
+            href={isAdmin ? "#" : `/documents/${doc.id}`}
+            onClick={isAdmin ? (e) => { e.preventDefault(); onDetail(doc) } : undefined}
+            className="text-[13px] font-medium hover:text-primary transition-colors line-clamp-1 leading-snug"
+          >
+            {doc.title}
+          </Link>
+          {isAdmin && skipped && (
+            <span className="rounded-md bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
+              Belum Diindeks
+            </span>
+          )}
+        </div>
         {doc.applicantName && (
           <p className="text-[11px] text-muted-foreground truncate mt-0.5">{doc.applicantName}</p>
         )}
@@ -493,7 +573,28 @@ export function DocumentListRow({
 
       {/* Actions */}
       <td className="py-2.5 px-3">
-        <div className="flex items-center justify-end gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className={`flex items-center justify-end gap-0.5 ${isEmbedding ? "opacity-100" : "opacity-0 group-hover:opacity-100"} transition-opacity`}>
+          {isAdmin && skipped && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 rounded-lg text-amber-600 hover:text-amber-700 hover:bg-amber-500/10"
+                  onClick={handleEmbed}
+                  disabled={isEmbedding}
+                  aria-label="Indeks Sekarang"
+                >
+                  {isEmbedding ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3 h-3" />
+                  )}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Indeks Sekarang</TooltipContent>
+            </Tooltip>
+          )}
           {url && (
             <>
               <Tooltip>
@@ -721,6 +822,10 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
     setDocuments((prev) => prev.filter((d) => d.id !== deleteTargetId))
     void loadDocuments()
   }, [deleteTargetId, loadDocuments])
+
+  const handleEmbedSuccess = useCallback((id: string) => {
+    setDocuments((prev) => prev.map((d) => d.id === id ? { ...d, embeddingSkipped: false } : d))
+  }, [])
 
   // Global delete for admin - delete multiple documents permanently
   const performGlobalDelete = useCallback(async () => {
@@ -962,7 +1067,15 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
       ) : view === "grid" ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {filteredDocuments.map((doc) => (
-            <DocumentGridCard key={doc.id} doc={doc} onDetail={openDetail} isAdmin={isAdmin} onDelete={handleDelete} deleting={deleting} />
+            <DocumentGridCard
+              key={doc.id}
+              doc={doc}
+              onDetail={openDetail}
+              isAdmin={isAdmin}
+              onDelete={handleDelete}
+              deleting={deleting}
+              onEmbedSuccess={handleEmbedSuccess}
+            />
           ))}
         </div>
       ) : (
@@ -1006,7 +1119,15 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
             </thead>
             <tbody className="divide-y divide-border/50 text-xs">
               {filteredDocuments.map((doc) => (
-                <DocumentListRow key={doc.id} doc={doc} onDetail={openDetail} isAdmin={isAdmin} onDelete={handleDelete} deleting={deleting} />
+                <DocumentListRow
+                  key={doc.id}
+                  doc={doc}
+                  onDetail={openDetail}
+                  isAdmin={isAdmin}
+                  onDelete={handleDelete}
+                  deleting={deleting}
+                  onEmbedSuccess={handleEmbedSuccess}
+                />
               ))}
             </tbody>
           </table>
