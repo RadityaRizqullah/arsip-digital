@@ -1,3 +1,5 @@
+# (USE LOCAL LLM AND EMBEDDING MODEL FOR FULL PRIVACY)
+
 # Arsip Digital
 
 Document management system with OCR, semantic search, AI field suggestions, and document scanning. Built with Next.js 16 + PostgreSQL + a Python OCR microservice (PaddleOCR).
