@@ -70,6 +70,13 @@ export function AiSearchContent() {
   const [filterCategory, setFilterCategory] = useState<string>("all")
   const [dbCategories, setDbCategories] = useState<{ id: string; name: string }[]>([])
   const [semanticEnabled, setSemanticEnabled] = useState<boolean | null>(null)
+  const [embeddingNotice, setEmbeddingNotice] = useState<{
+    outdatedCount: number
+    totalActiveDocs: number
+    activeModel: string
+    activeDim: number
+  } | null>(null)
+  const [activeModelInfo, setActiveModelInfo] = useState<{ model: string; dim: string } | null>(null)
 
   useEffect(() => {
     fetch("/api/settings")
@@ -77,6 +84,12 @@ export function AiSearchContent() {
       .then((d) => {
         if (d.success && d.settings) {
           setSemanticEnabled(d.settings.semantic_search_enabled !== "false")
+          if (d.settings.embedding_effective_model) {
+            setActiveModelInfo({
+              model: d.settings.embedding_effective_model,
+              dim: d.settings.embedding_effective_dimensions || "-",
+            })
+          }
         } else {
           setSemanticEnabled(true)
         }
@@ -124,6 +137,16 @@ export function AiSearchContent() {
       }
 
       setResults(data.results ?? [])
+      if (typeof data.outdatedCount === "number" && data.outdatedCount > 0) {
+        setEmbeddingNotice({
+          outdatedCount: data.outdatedCount,
+          totalActiveDocs: data.totalActiveDocs ?? 0,
+          activeModel: data.activeModel ?? "",
+          activeDim: data.activeDim ?? 0,
+        })
+      } else {
+        setEmbeddingNotice(null)
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       setSearchError(msg)
@@ -178,6 +201,11 @@ export function AiSearchContent() {
           <p className="text-xs text-muted-foreground leading-normal">
             Ketik kata kunci bebas atau pertanyaan. Sistem AI mencari makna semantik dari hasil scan OCR, nama pemohon, perihal surat, dan kode klasifikasi.
           </p>
+          {activeModelInfo && (
+            <p className="text-[11px] font-mono text-muted-foreground">
+              Model aktif: {activeModelInfo.model} ({activeModelInfo.dim} dim)
+            </p>
+          )}
 
           {/* Search Bar */}
           <form
@@ -280,10 +308,11 @@ export function AiSearchContent() {
           </div>
           <p className="text-xs text-destructive/80">{searchError}</p>
           <p className="text-xs text-muted-foreground">
-            Pastikan database telah diinisialisasi dan OPENROUTER_API_KEY sudah diisi.{" "}
-            <Link href="/api/db-init" className="underline text-primary">
-              Inisialisasi DB
-            </Link>
+            Pastikan database, layanan embedding (lokal/API), dan pengaturan di{" "}
+            <Link href="/admin/settings" className="underline text-primary">
+              Pengaturan Sistem
+            </Link>{" "}
+            sudah dikonfigurasi dengan benar.
           </p>
         </Card>
       )}
@@ -291,6 +320,24 @@ export function AiSearchContent() {
       {/* Search Results */}
       {!isSearching && hasSearched && !searchError && (
         <>
+          {embeddingNotice && embeddingNotice.outdatedCount > 0 && (
+            <Card className="p-3.5 rounded-md border border-amber-500/30 bg-amber-500/10 text-xs text-amber-800 dark:text-amber-300 flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-semibold">
+                    {embeddingNotice.outdatedCount} dari {embeddingNotice.totalActiveDocs} dokumen arsip belum di-embed ulang
+                  </span>{" "}
+                  untuk model aktif (<span className="font-mono">{embeddingNotice.activeModel}</span>,{" "}
+                  {embeddingNotice.activeDim} dim) sehingga sementara tidak muncul di hasil pencarian ini.
+                </div>
+              </div>
+              <Link href="/admin/settings" className="underline font-medium shrink-0">
+                Pengaturan
+              </Link>
+            </Card>
+          )}
+
           {/* Results header + filter */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>

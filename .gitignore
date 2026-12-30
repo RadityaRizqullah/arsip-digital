@@ -38,5 +38,7 @@ next-env.d.ts
 !/storage/documents/.gitkeep
 /storage/trash/**
 !/storage/trash/.gitkeep
+/storage/models/**
+!/storage/models/.gitkeep
 
 python/__pycache__/

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import prisma from "@/lib/db"
 import { apiError, audit, requireUser } from "@/lib/auth"
 import { deleteDocumentStorage } from "@/lib/storage"
+import { buildDocumentText, generateEmbeddingWithMeta } from "@/lib/embedding"
+import { clearDocumentEmbedding, saveDocumentEmbedding } from "@/lib/embedding-reindex"
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -37,6 +39,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         ocrFullText: true,
         storageLocation: true,
         thumbnailUrl: true,
+        embeddingSkipped: true,
+        embeddingModel: true,
+        embeddingDim: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -96,12 +101,59 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       data: updateData,
     })
 
+    // Re-embed updated metadata + stored OCR text when semantic search is enabled
+    const semanticSetting = await prisma.setting.findUnique({ where: { key: "semantic_search_enabled" } })
+    const semanticEnabled = semanticSetting?.value !== "false"
+    let responseDoc = updated
+    if (semanticEnabled) {
+      try {
+        const textToEmbed = buildDocumentText({
+          title: updated.title,
+          documentNumber: updated.documentNumber ?? "",
+          category: updated.category,
+          year: String(updated.year),
+          date: updated.date ?? "",
+          applicantName: updated.applicantName ?? "",
+          applicantNik: updated.applicantNik ?? "",
+          rtRw: updated.rtRw ?? "",
+          description: updated.description ?? "",
+          tags: Array.isArray(updated.tags) ? updated.tags.join(", ") : "",
+          ocrText: updated.ocrFullText ?? undefined,
+        })
+        const embResult = await generateEmbeddingWithMeta(textToEmbed)
+        await saveDocumentEmbedding(id, embResult)
+        responseDoc = {
+          ...updated,
+          embeddingSkipped: false,
+          embeddingModel: embResult.model,
+          embeddingDim: embResult.dimensions,
+        }
+      } catch (embErr) {
+        console.warn(`[PUT /api/documents/${id}] Re-embed after metadata edit failed:`, embErr)
+        await clearDocumentEmbedding(id, true).catch(() => {})
+        responseDoc = {
+          ...updated,
+          embeddingSkipped: true,
+          embeddingModel: null,
+          embeddingDim: null,
+        }
+      }
+    } else if (changes.length > 0) {
+      await clearDocumentEmbedding(id, true).catch(() => {})
+      responseDoc = {
+        ...updated,
+        embeddingSkipped: true,
+        embeddingModel: null,
+        embeddingDim: null,
+      }
+    }
+
     const details = changes.length > 0
       ? `Metadata diubah: ${changes.join(", ")}`
       : `Metadata diperbarui tanpa perubahan signifikan`
 
     await audit(user, "edit", "Memperbarui Dokumen", updated.title, details, req)
-    return NextResponse.json({ success: true, document: updated })
+    return NextResponse.json({ success: true, document: responseDoc })
   } catch (err) {
     return apiError(err)
   }

@@ -23,7 +23,7 @@ import {
   rmDir,
   ensureStorageDirs,
 } from "@/lib/storage"
-import { generateEmbedding, buildDocumentText } from "@/lib/embedding"
+import { generateEmbeddingWithMeta, buildDocumentText, type EmbeddingResult } from "@/lib/embedding"
 import path from "path"
 import fs from "fs"
 
@@ -142,7 +142,7 @@ export async function POST(
     const semanticSetting = await prisma.setting.findUnique({ where: { key: "semantic_search_enabled" } })
     const semanticSearchEnabled = semanticSetting?.value !== "false"
 
-    let embedding: number[] | null = null
+    let embeddingResult: EmbeddingResult | null = null
     if (semanticSearchEnabled) {
       const textToEmbed = buildDocumentText({
         title: String(title),
@@ -157,7 +157,7 @@ export async function POST(
         tags: String(tags ?? ""),
         ocrText: String(ocrFullText ?? ""),
       })
-      try { embedding = await generateEmbedding(textToEmbed) } catch { embedding = null }
+      try { embeddingResult = await generateEmbeddingWithMeta(textToEmbed) } catch { embeddingResult = null }
     }
 
     const tagsArray = (String(tags ?? ""))
@@ -191,7 +191,9 @@ export async function POST(
             ocrConfidence: ocrConfidence ? Number(ocrConfidence) : 0,
             thumbnailUrl: initialThumbnailUrl,
             status: "active",
-            embeddingSkipped: !semanticSearchEnabled,
+            embeddingSkipped: !semanticSearchEnabled || !embeddingResult,
+            embeddingModel: embeddingResult?.model ?? null,
+            embeddingDim: embeddingResult?.dimensions ?? null,
           },
           select: { id: true, createdAt: true },
         })
@@ -206,15 +208,15 @@ export async function POST(
           },
         })
 
+        // Update embedding inside the transaction so document metadata and vector stay atomic
+        if (embeddingResult) {
+          const vectorStr = `[${embeddingResult.embedding.join(",")}]`
+          await tx.$executeRaw`UPDATE documents SET embedding = ${vectorStr}::vector WHERE id = ${docId}`
+        }
+
         return doc
       })
       document = result
-
-      // Update embedding separately using raw SQL (vector type not supported by Prisma directly)
-      if (embedding) {
-        const vectorStr = `[${embedding.join(",")}]`
-        await prisma.$executeRaw`UPDATE documents SET embedding = ${vectorStr}::vector WHERE id = ${docId}`
-      }
     } catch (dbErr) {
       // DB failed — roll back the file move
       if (fileMoved) {

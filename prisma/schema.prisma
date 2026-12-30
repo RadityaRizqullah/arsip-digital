@@ -117,12 +117,15 @@ model Document {
   thumbnailUrl       String?                @map("thumbnailUrl")
   deletionRequests   DocumentDeletionRequest[]
   embeddingSkipped   Boolean                @default(false) @map("embedding_skipped")
+  embeddingModel     String?                @map("embedding_model")
+  embeddingDim       Int?                   @map("embedding_dim")
 
   @@index([category])
   @@index([year])
   @@index([status])
   @@index([deletionStatus])
   @@index([classificationCode], map: "documents_classification_idx")
+  @@index([embeddingDim], map: "documents_embedding_dim_idx")
   @@map("documents")
 }
 
@@ -180,4 +183,23 @@ model DocumentUploadJob {
   @@index([userId])
   @@index([status])
   @@map("document_upload_jobs")
+}
+
+model EmbeddingReindexJob {
+  id            String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  status        String    @default("queued")
+  targetModel   String    @map("target_model")
+  targetDim     Int       @map("target_dim")
+  totalDocs     Int       @default(0) @map("total_docs")
+  processedDocs Int       @default(0) @map("processed_docs")
+  succeededDocs Int       @default(0) @map("succeeded_docs")
+  failedDocs    Int       @default(0) @map("failed_docs")
+  lastError     String?   @map("last_error")
+  triggeredBy   String?   @map("triggered_by")
+  startedAt     DateTime  @default(now()) @map("started_at") @db.Timestamp(6)
+  finishedAt    DateTime? @map("finished_at") @db.Timestamp(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamp(6)
+
+  @@index([status])
+  @@map("embedding_reindex_jobs")
 }

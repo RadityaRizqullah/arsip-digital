@@ -8,6 +8,7 @@ import { Switch } from "@/components/ui/switch"
 import { Search, Sparkles } from "lucide-react"
 import { useState, useEffect } from "react"
 import { useToast } from "@/hooks/use-toast"
+import { EmbeddingSettingsCard } from "@/components/admin/embedding-settings-card"
 
 export default function AdminSettingsPage() {
   const { toast } = useToast()
@@ -157,6 +158,8 @@ export default function AdminSettingsPage() {
               />
             </div>
           </Card>
+
+          <EmbeddingSettingsCard />
         </div>
       </main>
     </div>

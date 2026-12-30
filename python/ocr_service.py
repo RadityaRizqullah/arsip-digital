@@ -43,7 +43,7 @@ import sys
 import threading
 import time
 import traceback
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 logging.basicConfig(
@@ -59,6 +59,11 @@ from processors.pdf_extractor import extract_pdf, render_pdf_page_as_image, rend
 from processors.docx_extractor import extract_docx
 from processors.xlsx_extractor import extract_xlsx
 from processors.paddle_ocr import ocr_image_bytes
+from processors.local_embedder import (
+    embed_texts,
+    list_models_status,
+    start_model_install,
+)
 
 OCR_MAX_PAGES = int(os.environ.get("OCR_MAX_PAGES", "10"))
 
@@ -269,6 +274,9 @@ class OCRHandler(BaseHTTPRequestHandler):
         if self.path == "/health":
             self.send_json(200, {"status": "ok", "service": "arsip-ocr"})
 
+        elif self.path == "/embeddings/models":
+            self.send_json(200, {"success": True, "models": list_models_status()})
+
         elif self.path.startswith("/scan/session/"):
             # GET /scan/session/<id>  — poll status
             session_id = self.path[len("/scan/session/"):]
@@ -306,6 +314,59 @@ class OCRHandler(BaseHTTPRequestHandler):
         content_type = self.headers.get("Content-Type", "")
         content_length = int(self.headers.get("Content-Length", 0))
         body = self.rfile.read(content_length)
+
+        # ── /embeddings/install ─────────────────────────────────────────
+        if self.path == "/embeddings/install":
+            try:
+                data = json.loads(body) if body else {}
+            except Exception:
+                self.send_json(400, {"success": False, "error": "Invalid JSON body"})
+                return
+            model_id = str(data.get("model", "")).strip()
+            if not model_id:
+                self.send_json(400, {"success": False, "error": "Field 'model' is required"})
+                return
+            try:
+                status = start_model_install(model_id)
+                self.send_json(200, {"success": True, "model": status})
+            except ValueError as e:
+                self.send_json(400, {"success": False, "error": str(e)})
+            except Exception as e:
+                self.send_json(500, {"success": False, "error": str(e)})
+            return
+
+        # ── /embeddings/embed ───────────────────────────────────────────
+        if self.path == "/embeddings/embed":
+            try:
+                data = json.loads(body) if body else {}
+            except Exception:
+                self.send_json(400, {"success": False, "error": "Invalid JSON body"})
+                return
+            model_id = str(data.get("model", "")).strip()
+            raw_input = data.get("input")
+            if not model_id:
+                self.send_json(400, {"success": False, "error": "Field 'model' is required"})
+                return
+            if isinstance(raw_input, str):
+                texts = [raw_input]
+            elif isinstance(raw_input, list) and all(isinstance(item, str) for item in raw_input):
+                texts = raw_input
+            else:
+                self.send_json(400, {"success": False, "error": "Field 'input' must be a string or string[]"})
+                return
+            try:
+                result = embed_texts(model_id, texts)
+                result["success"] = True
+                self.send_json(200, result)
+            except FileNotFoundError as e:
+                self.send_json(409, {"success": False, "error": str(e)})
+            except ValueError as e:
+                self.send_json(400, {"success": False, "error": str(e)})
+            except Exception:
+                tb = traceback.format_exc()
+                logger.error(f"Local embedding error for '{model_id}':\n{tb}")
+                self.send_json(500, {"success": False, "error": "Internal local embedding error", "detail": tb})
+            return
 
         # ── /extract ────────────────────────────────────────────────────
         if self.path == "/extract":
@@ -676,10 +737,11 @@ def main():
     )
     args = parser.parse_args()
 
-    server = HTTPServer((args.host, args.port), OCRHandler)
+    server = ThreadingHTTPServer((args.host, args.port), OCRHandler)
     logger.info(f"OCR service started on http://{args.host}:{args.port}")
     logger.info(
-        "Endpoints: GET /health | POST /extract | POST /thumbnail | "
+        "Endpoints: GET /health | GET /embeddings/models | POST /embeddings/install | "
+        "POST /embeddings/embed | POST /extract | POST /thumbnail | "
         "POST /scan/session | GET /scan/session/<id> | "
         "GET /scan/capture/<id> | POST /scan/upload/<id> | POST /scan/process/<id>"
     )

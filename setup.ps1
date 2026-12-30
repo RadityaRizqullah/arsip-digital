@@ -283,7 +283,7 @@ if ($paddleInstalled) {
 
 Write-Header "Storage directories"
 
-foreach ($dir in @("storage\documents", "storage\temp", "storage\trash")) {
+foreach ($dir in @("storage\documents", "storage\temp", "storage\trash", "storage\models")) {
     $full = Join-Path $Root $dir
     if (-not (Test-Path $full)) {
         New-Item -ItemType Directory -Path $full -Force | Out-Null

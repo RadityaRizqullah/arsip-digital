@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { ArchiveDocument, ARCHIVE_CATEGORIES } from "@/lib/document-types"
+import { needsDocumentReembed } from "@/lib/embedding-config"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -254,14 +255,34 @@ function DetailRow({ icon: Icon, label, value }: { icon: React.ElementType; labe
 
 // ─── Document Embed Hook ───────────────────────────────────────────────────────
 
-function useDocumentEmbed(doc: ArchiveDocument, onEmbedSuccess?: (id: string) => void) {
+function useDocumentEmbed(
+  doc: ArchiveDocument,
+  activeEmbedding: { model: string; dim: number } | null,
+  onEmbedSuccess?: (id: string, model?: string, dim?: number) => void
+) {
   const { toast } = useToast()
   const [isEmbedding, setIsEmbedding] = useState(false)
-  const [skipped, setSkipped] = useState(Boolean(doc.embeddingSkipped))
+
+  const computeNeedsEmbed = useCallback(() => {
+    if (doc.embeddingSkipped) return true
+    if (!activeEmbedding) return false
+    return needsDocumentReembed(
+      {
+        hasEmbedding: !doc.embeddingSkipped,
+        embeddingSkipped: Boolean(doc.embeddingSkipped),
+        embeddingModel: doc.embeddingModel ?? null,
+        embeddingDim: doc.embeddingDim ?? null,
+      },
+      activeEmbedding.model,
+      activeEmbedding.dim
+    )
+  }, [doc.embeddingSkipped, doc.embeddingModel, doc.embeddingDim, activeEmbedding])
+
+  const [skipped, setSkipped] = useState(computeNeedsEmbed)
 
   useEffect(() => {
-    setSkipped(Boolean(doc.embeddingSkipped))
-  }, [doc.embeddingSkipped])
+    setSkipped(computeNeedsEmbed())
+  }, [computeNeedsEmbed])
 
   const handleEmbed = async (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -272,7 +293,7 @@ function useDocumentEmbed(doc: ArchiveDocument, onEmbedSuccess?: (id: string) =>
       const data = await res.json()
       if (res.ok && data.success) {
         setSkipped(false)
-        onEmbedSuccess?.(doc.id)
+        onEmbedSuccess?.(doc.id, data.model, data.dimensions)
       } else {
         toast({
           variant: "destructive",
@@ -291,7 +312,9 @@ function useDocumentEmbed(doc: ArchiveDocument, onEmbedSuccess?: (id: string) =>
     }
   }
 
-  return { isEmbedding, skipped, handleEmbed }
+  const isOutdated = !doc.embeddingSkipped && skipped
+
+  return { isEmbedding, skipped, isOutdated, handleEmbed }
 }
 
 // ─── Grid Card ───────────────────────────────────────────────────────────────
@@ -302,6 +325,7 @@ export function DocumentGridCard({
   isAdmin = false,
   onDelete,
   deleting = false,
+  activeEmbedding = null,
   onEmbedSuccess,
 }: {
   doc: ArchiveDocument
@@ -309,9 +333,14 @@ export function DocumentGridCard({
   isAdmin?: boolean
   onDelete?: (id: string) => void
   deleting?: boolean
-  onEmbedSuccess?: (id: string) => void
+  activeEmbedding?: { model: string; dim: number } | null
+  onEmbedSuccess?: (id: string, model?: string, dim?: number) => void
 }) {
-  const { isEmbedding, skipped, handleEmbed } = useDocumentEmbed(doc, onEmbedSuccess)
+  const { isEmbedding, skipped, isOutdated, handleEmbed } = useDocumentEmbed(
+    doc,
+    activeEmbedding,
+    onEmbedSuccess
+  )
 
   const url = fileUrl(doc)
   const FileIcon = fileTypeIcon(doc.fileType)
@@ -359,7 +388,7 @@ export function DocumentGridCard({
         <div className="absolute right-2 top-2 z-10 flex flex-col items-end gap-1">
           {isAdmin && skipped && (
             <span className="rounded-md bg-amber-600 px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm">
-              Belum Diindeks
+              {isOutdated ? "Perlu Re-embed" : "Belum Diindeks"}
             </span>
           )}
           {doc.category && (
@@ -494,6 +523,7 @@ export function DocumentListRow({
   isAdmin = false,
   onDelete,
   deleting = false,
+  activeEmbedding = null,
   onEmbedSuccess,
 }: {
   doc: ArchiveDocument
@@ -501,9 +531,14 @@ export function DocumentListRow({
   isAdmin?: boolean
   onDelete?: (id: string) => void
   deleting?: boolean
-  onEmbedSuccess?: (id: string) => void
+  activeEmbedding?: { model: string; dim: number } | null
+  onEmbedSuccess?: (id: string, model?: string, dim?: number) => void
 }) {
-  const { isEmbedding, skipped, handleEmbed } = useDocumentEmbed(doc, onEmbedSuccess)
+  const { isEmbedding, skipped, isOutdated, handleEmbed } = useDocumentEmbed(
+    doc,
+    activeEmbedding,
+    onEmbedSuccess
+  )
 
   const url = fileUrl(doc)
   const FileIcon = fileTypeIcon(doc.fileType)
@@ -533,7 +568,7 @@ export function DocumentListRow({
           </Link>
           {isAdmin && skipped && (
             <span className="rounded-md bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
-              Belum Diindeks
+              {isOutdated ? "Perlu Re-embed" : "Belum Diindeks"}
             </span>
           )}
         </div>
@@ -725,6 +760,22 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [deleteTargetId, setDeleteTargetId] = useState<string>("")
   const [deleteTargetTitle, setDeleteTargetTitle] = useState<string>("")
+  const [activeEmbedding, setActiveEmbedding] = useState<{ model: string; dim: number } | null>(null)
+
+  useEffect(() => {
+    if (!isAdmin) return
+    fetch("/api/settings")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success && d.settings?.embedding_effective_model) {
+          const dim = Number.parseInt(d.settings.embedding_effective_dimensions ?? "0", 10)
+          if (dim > 0) {
+            setActiveEmbedding({ model: d.settings.embedding_effective_model, dim })
+          }
+        }
+      })
+      .catch(() => {})
+  }, [isAdmin])
 
   useEffect(() => {
     fetch("/api/categories")
@@ -823,8 +874,19 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
     void loadDocuments()
   }, [deleteTargetId, loadDocuments])
 
-  const handleEmbedSuccess = useCallback((id: string) => {
-    setDocuments((prev) => prev.map((d) => d.id === id ? { ...d, embeddingSkipped: false } : d))
+  const handleEmbedSuccess = useCallback((id: string, model?: string, dim?: number) => {
+    setDocuments((prev) =>
+      prev.map((d) =>
+        d.id === id
+          ? {
+              ...d,
+              embeddingSkipped: false,
+              embeddingModel: model ?? d.embeddingModel,
+              embeddingDim: dim ?? d.embeddingDim,
+            }
+          : d
+      )
+    )
   }, [])
 
   // Global delete for admin - delete multiple documents permanently
@@ -1074,6 +1136,7 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
               isAdmin={isAdmin}
               onDelete={handleDelete}
               deleting={deleting}
+              activeEmbedding={activeEmbedding}
               onEmbedSuccess={handleEmbedSuccess}
             />
           ))}
@@ -1126,6 +1189,7 @@ export function DocumentsContent({ isAdmin = false }: DocumentsContentProps) {
                   isAdmin={isAdmin}
                   onDelete={handleDelete}
                   deleting={deleting}
+                  activeEmbedding={activeEmbedding}
                   onEmbedSuccess={handleEmbedSuccess}
                 />
               ))}

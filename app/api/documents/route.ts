@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import prisma, { Prisma } from "@/lib/db"
-import { generateEmbedding, buildDocumentText } from "@/lib/embedding"
+import { generateEmbeddingWithMeta, buildDocumentText, type EmbeddingResult } from "@/lib/embedding"
 import { apiError, audit, requireUser, currentUser } from "@/lib/auth"
 
 export interface SaveDocumentBody {
@@ -37,32 +37,44 @@ export async function POST(req: NextRequest) {
       if (!body[field]?.trim()) return NextResponse.json({ success: false, error: `Field '${field}' is required` }, { status: 400 })
     }
 
+    const semanticSetting = await prisma.setting.findUnique({ where: { key: "semantic_search_enabled" } })
+    const semanticSearchEnabled = semanticSetting?.value !== "false"
+
     const textToEmbed = buildDocumentText({
       title: body.title, documentNumber: body.documentNumber ?? "", category: body.category, year: body.year, date: body.date ?? "",
       applicantName: body.applicantName ?? "", applicantNik: body.applicantNik ?? "", rtRw: "",
       description: body.description ?? "", tags: body.tags ?? "", ocrText: body.ocrFullText,
     })
 
-    let embedding: number[] | null = null
-    try { embedding = await generateEmbedding(textToEmbed) } catch { embedding = null }
+    let embeddingResult: EmbeddingResult | null = null
+    if (semanticSearchEnabled) {
+      try { embeddingResult = await generateEmbeddingWithMeta(textToEmbed) } catch { embeddingResult = null }
+    }
 
     const tagsArray = (body.tags ?? "").split(",").map((t) => t.trim()).filter(Boolean)
 
-    const document = await prisma.document.create({
-      data: {
-        title: body.title, documentNumber: body.documentNumber ?? "", category: body.category, classificationCode: body.classificationCode ?? "", year: parseInt(body.year, 10) || 0, date: body.date ?? "",
-        fileType: body.fileType ?? "PDF", fileSize: body.fileSize ?? "", fileUrl: body.fileUrl ?? null, storagePath: body.storagePath ?? null, uploadedBy: body.uploadedBy ?? "system", status: "archived",
-        applicantName: body.applicantName ?? "", applicantNik: body.applicantNik ?? "", rtRw: "", description: body.description ?? "",
-        tags: tagsArray, ocrSnippet: body.ocrSnippet ?? null, ocrFullText: body.ocrFullText ?? null,
-        storageLocation: body.storageLocation ?? "", ocrConfidence: body.ocrConfidence ?? 0, thumbnailUrl: body.thumbnailUrl ?? null,
-      },
-      select: { id: true, createdAt: true },
-    })
+    const document = await prisma.$transaction(async (tx) => {
+      const created = await tx.document.create({
+        data: {
+          title: body.title, documentNumber: body.documentNumber ?? "", category: body.category, classificationCode: body.classificationCode ?? "", year: parseInt(body.year, 10) || 0, date: body.date ?? "",
+          fileType: body.fileType ?? "PDF", fileSize: body.fileSize ?? "", fileUrl: body.fileUrl ?? null, storagePath: body.storagePath ?? null, uploadedBy: body.uploadedBy ?? "system", status: "archived",
+          applicantName: body.applicantName ?? "", applicantNik: body.applicantNik ?? "", rtRw: "", description: body.description ?? "",
+          tags: tagsArray, ocrSnippet: body.ocrSnippet ?? null, ocrFullText: body.ocrFullText ?? null,
+          storageLocation: body.storageLocation ?? "", ocrConfidence: body.ocrConfidence ?? 0, thumbnailUrl: body.thumbnailUrl ?? null,
+          embeddingSkipped: !semanticSearchEnabled || !embeddingResult,
+          embeddingModel: embeddingResult?.model ?? null,
+          embeddingDim: embeddingResult?.dimensions ?? null,
+        },
+        select: { id: true, createdAt: true },
+      })
 
-    if (embedding) {
-      const vectorStr = `[${embedding.join(",")}]`
-      await prisma.$executeRaw`UPDATE documents SET embedding = ${vectorStr}::vector WHERE id = ${document.id}`
-    }
+      if (embeddingResult) {
+        const vectorStr = `[${embeddingResult.embedding.join(",")}]`
+        await tx.$executeRaw`UPDATE documents SET embedding = ${vectorStr}::vector WHERE id = ${created.id}`
+      }
+
+      return created
+    })
 
     await audit(user, "upload", "Unggah Arsip Digital", body.title, "Dokumen dan metadata berhasil diarsipkan", req)
     return NextResponse.json({ success: true, id: document.id, createdAt: document.createdAt })
@@ -110,7 +122,7 @@ export async function GET(req: NextRequest) {
         orderBy: { createdAt: "desc" },
         skip: offset,
         take: limit,
-        select: { id: true, title: true, documentNumber: true, category: true, classificationCode: true, year: true, date: true, fileType: true, fileSize: true, fileUrl: true, storagePath: true, uploadedBy: true, status: true, deletionStatus: true, applicantName: true, applicantNik: true, rtRw: true, verifiedBy: true, version: true, description: true, tags: true, ocrSnippet: true, storageLocation: true, ocrConfidence: true, thumbnailUrl: true, createdAt: true, updatedAt: true, embeddingSkipped: true },
+        select: { id: true, title: true, documentNumber: true, category: true, classificationCode: true, year: true, date: true, fileType: true, fileSize: true, fileUrl: true, storagePath: true, uploadedBy: true, status: true, deletionStatus: true, applicantName: true, applicantNik: true, rtRw: true, verifiedBy: true, version: true, description: true, tags: true, ocrSnippet: true, storageLocation: true, ocrConfidence: true, thumbnailUrl: true, createdAt: true, updatedAt: true, embeddingSkipped: true, embeddingModel: true, embeddingDim: true },
       }),
       prisma.document.count({ where }),
     ])

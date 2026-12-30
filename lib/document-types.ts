@@ -23,6 +23,8 @@ export interface ArchiveDocument {
   ocrConfidence: number
   tags: string[]
   embeddingSkipped?: boolean
+  embeddingModel?: string | null
+  embeddingDim?: number | null
   ocrSnippet?: string | null
   ocrFullText?: string | null
   storageLocation: string
