@@ -309,7 +309,7 @@ export function AiSearchContent() {
           <p className="text-xs text-destructive/80">{searchError}</p>
           <p className="text-xs text-muted-foreground">
             Pastikan database, layanan embedding (lokal/API), dan pengaturan di{" "}
-            <Link href="/admin/settings" className="underline text-primary">
+            <Link href="/settings?tab=system" className="underline text-primary">
               Pengaturan Sistem
             </Link>{" "}
             sudah dikonfigurasi dengan benar.
@@ -332,7 +332,7 @@ export function AiSearchContent() {
                   {embeddingNotice.activeDim} dim) sehingga sementara tidak muncul di hasil pencarian ini.
                 </div>
               </div>
-              <Link href="/admin/settings" className="underline font-medium shrink-0">
+              <Link href="/settings?tab=system" className="underline font-medium shrink-0">
                 Pengaturan
               </Link>
             </Card>

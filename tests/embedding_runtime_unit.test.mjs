@@ -20,12 +20,8 @@ const {
   testOpenAICompatibleEmbedding,
 } = await import("@/lib/embedding")
 const { EMBEDDING_SETTING_KEYS } = await import("@/lib/embedding-config")
-const {
-  embedSingleDocument,
-  getArchiveEmbeddingStats,
-  getLatestReindexJob,
-  startBulkReindexJob,
-} = await import("@/lib/embedding-reindex")
+const { embedSingleDocument, getArchiveEmbeddingStats } = await import("@/lib/semantic-index")
+const { getLatestReindexJob, startBulkReindexJob } = await import("@/lib/embedding-reindex")
 
 function makeUnitVec(dim, idx = 0) {
   const v = new Array(dim).fill(0)

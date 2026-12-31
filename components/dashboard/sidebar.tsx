@@ -6,60 +6,43 @@ import {
   Sparkles,
   UploadCloud,
   FileCheck2,
+  FolderTree,
+  Users,
+  ShieldCheck,
+  Trash2,
   UserCircle,
+  Settings,
   HelpCircle,
-  ArrowRight,
+  type LucideIcon,
 } from "lucide-react"
 import { AppSidebar, type SidebarNavSection } from "@/components/shared/app-sidebar"
+import { getSidebarSections, type SidebarIconKey } from "@/lib/role-navigation"
 
-const staffSections: SidebarNavSection[] = [
-  {
-    title: "Menu Utama",
-    items: [
-      {
-        icon: LayoutDashboard,
-        label: "Dashboard",
-        href: "/",
-      },
-      {
-        icon: FolderKanban,
-        label: "Dokumen Arsip",
-        href: "/documents",
-      },
-      {
-        icon: Sparkles,
-        label: "Pencarian AI",
-        badge: "Smart",
-        href: "/search",
-      },
-      {
-        icon: UploadCloud,
-        label: "Unggah Dokumen",
-        href: "/upload",
-      },
-      {
-        icon: FileCheck2,
-        label: "Dokumen Saya",
-        href: "/my-documents",
-      },
-    ],
-  },
-  {
-    title: "Pengaturan",
-    items: [
-      {
-        icon: UserCircle,
-        label: "Profil & Akun",
-        href: "/profile",
-      },
-      {
-        icon: HelpCircle,
-        label: "Pusat Bantuan",
-        href: "/help",
-      },
-    ],
-  },
-]
+const ICON_MAP: Record<SidebarIconKey, LucideIcon> = {
+  dashboard: LayoutDashboard,
+  documents: FolderKanban,
+  search: Sparkles,
+  upload: UploadCloud,
+  "my-documents": FileCheck2,
+  categories: FolderTree,
+  users: Users,
+  "audit-log": ShieldCheck,
+  trash: Trash2,
+  profile: UserCircle,
+  settings: Settings,
+  help: HelpCircle,
+}
+
+const sectionsFor = (role?: string): SidebarNavSection[] => getSidebarSections(role).map((section) => ({
+  title: section.title,
+  items: section.items.map((item) => ({
+    icon: ICON_MAP[item.icon],
+    label: item.label,
+    href: item.href,
+    badge: item.badge,
+    badgeVariant: item.badgeVariant,
+  })),
+}))
 
 export function Sidebar({ className }: { className?: string }) {
   return (
@@ -69,18 +52,8 @@ export function Sidebar({ className }: { className?: string }) {
         title: "E-Arsip Kelurahan",
         subtitle: "Kel. Duren Tiga Digital",
         href: "/",
-        showAdminShield: false,
       }}
-      sections={staffSections}
-      switchCard={{
-        adminOnly: true,
-        title: "Portal Admin",
-        description: "Kelola arsip, kategori, pegawai & log audit sistem.",
-        buttonText: "Buka Panel Admin",
-        href: "/admin",
-        variant: "amber",
-        icon: ArrowRight,
-      }}
+      sections={sectionsFor}
       showStorageMeter={true}
     />
   )

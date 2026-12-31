@@ -8,6 +8,7 @@
     "dev": "next dev",
     "lint": "eslint .",
     "start": "next start",
+    "test": "node --test --test-concurrency=1 \"tests/*.test.mjs\"",
     "db:migrate": "prisma migrate deploy",
     "db:push": "prisma db push",
     "db:seed": "prisma db seed",

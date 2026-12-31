@@ -68,15 +68,15 @@ After first run, open `.env` and configure:
 | Variable | Description | Example |
 |---|---|---|
 | `DATABASE_URL` | PostgreSQL connection string | `postgresql://postgres:password@localhost:5432/arsip_digital` |
-| `AI_API_KEY` | LLM provider API key | `sk-or-v1-...` |
+| `AI_API_KEY` | LLM provider API key (or set it in Settings → AI Suggest) | `sk-or-v1-...` |
 | `OPENROUTER_API_KEY` | OpenRouter key for embeddings | `sk-or-v1-...` |
 
 ### Optional (defaults work locally)
 
 | Variable | Default | Description |
 |---|---|---|
-| `AI_API_BASE_URL` | `https://openrouter.ai/api/v1` | OpenAI-compatible chat API base |
-| `AI_LLM_MODEL` | `nvidia/nemotron-3-ultra-550b-a55b:free` | Chat model ID |
+| `AI_API_BASE_URL` | `https://openrouter.ai/api/v1` | OpenAI-compatible chat API base (overridden by Settings → AI Suggest) |
+| `AI_LLM_MODEL` | `nvidia/nemotron-3-ultra-550b-a55b:free` | Chat model ID (overridden by Settings → AI Suggest) |
 | `OPENROUTER_EMBEDDING_MODEL` | `nvidia/nemotron-3-embed-1b:free` | Embedding model for semantic search |
 | `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | App public URL |
 | `OCR_SERVICE_URL` | `http://127.0.0.1:8765` | Internal URL Next.js uses to reach OCR service |

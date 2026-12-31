@@ -10,13 +10,9 @@
  */
 
 import { NextRequest, NextResponse } from "next/server"
-import path from "path"
-import fs from "fs"
 import { requireUser, apiError } from "@/lib/auth"
-import { ensureStorageDirs, absTempPath, relTempPath } from "@/lib/storage"
-import prisma from "@/lib/db"
-
-const OCR_SERVICE_URL = process.env.OCR_SERVICE_URL ?? "http://127.0.0.1:8765"
+import { ocrServiceUrl } from "@/lib/ocr-client"
+import { createUploadJob } from "@/lib/upload-job"
 
 export const dynamic = "force-dynamic"
 
@@ -43,7 +39,7 @@ export async function POST(req: NextRequest) {
   // Request Python service to crop with confirmed corners
   let serviceRes: Response
   try {
-    serviceRes = await fetch(`${OCR_SERVICE_URL}/scan/crop/${sessionId}`, {
+    serviceRes = await fetch(`${ocrServiceUrl()}/scan/crop/${encodeURIComponent(sessionId)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ corners }),
@@ -82,52 +78,18 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  const imageBuffer = Buffer.from(croppedB64, "base64")
-  const jobId = crypto.randomUUID()
-  const ext = ".png"
-  const fileSize = imageBuffer.length
-  const fileSizeKb = Math.round(fileSize / 1024)
-  const fileSizeStr = fileSizeKb >= 1024 ? `${(fileSizeKb / 1024).toFixed(1)} MB` : `${fileSizeKb} KB`
-
   try {
-    ensureStorageDirs()
-
-    // Save clean cropped image to storage/temp/<jobId>/original.png
-    const absPath = absTempPath(jobId, ext)
-    const relPath = relTempPath(jobId, ext)
-
-    fs.mkdirSync(path.dirname(absPath), { recursive: true })
-    fs.writeFileSync(absPath, imageBuffer)
-
-    const originalName = cropData.filename
-      ? cropData.filename.replace(/\.[^/.]+$/, ".png")
-      : `scan_${Date.now()}.png`
-
-    // Create DocumentUploadJob ready for standard OCR processing
-    const job = await prisma.documentUploadJob.create({
-      data: {
-        id: jobId,
-        userId: user.id,
-        status: "uploaded",
-        currentStep: 1,
-        progress: 0,
-        filePath: relPath,
-        originalName,
-        fileType: "PNG",
-        fileSize: fileSizeStr,
-      },
-    })
-
+    const name = typeof cropData.filename === "string" ? cropData.filename.replace(/\.[^/.]+$/, "") : `scan_${Date.now()}`
+    const job = await createUploadJob(user, `${name}.png`, Buffer.from(croppedB64, "base64"))
     return NextResponse.json({
       success: true,
       jobId: job.id,
-      filePath: relPath,
-      fileType: "PNG",
-      fileSize: fileSizeStr,
+      filePath: job.filePath,
+      fileType: job.fileType,
+      fileSize: job.fileSize,
       originalName: job.originalName,
     })
   } catch (err) {
-    console.error("[api/scan/save error]", err)
-    return NextResponse.json({ success: false, error: "Failed to save cropped document" }, { status: 500 })
+    return apiError(err)
   }
 }

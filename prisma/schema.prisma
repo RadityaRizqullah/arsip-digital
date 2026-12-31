@@ -25,6 +25,7 @@ model User {
   sessions     Session[]
   requestedDeletions DocumentDeletionRequest[] @relation("RequestedDeletions")
   approvedDeletions  DocumentDeletionRequest[] @relation("ApprovedDeletions")
+  uploadedDocuments  Document[]
 
   @@map("users")
 }
@@ -91,7 +92,9 @@ model Document {
   fileSize           String                 @default("") @map("fileSize")
   fileUrl            String?                @map("fileUrl")
   storagePath        String?                @map("storagePath")
-  uploadedBy         String                 @default("system") @map("uploadedBy")
+  uploadedBy         String                 @default("system") @map("uploadedBy") // display name at upload time; ownership is uploadedById
+  uploadedById       String?                @map("uploaded_by_id")
+  uploader           User?                  @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
   status             String                 @default("archived")
   applicantName      String                 @default("") @map("applicantName")
   applicantNik       String                 @default("") @map("applicantNik")
@@ -124,6 +127,7 @@ model Document {
   @@index([year])
   @@index([status])
   @@index([deletionStatus])
+  @@index([uploadedById])
   @@index([classificationCode], map: "documents_classification_idx")
   @@index([embeddingDim], map: "documents_embedding_dim_idx")
   @@map("documents")
@@ -174,6 +178,7 @@ model DocumentUploadJob {
   fileSize          String   @default("") @map("file_size")
   extractedText     String?  @map("extracted_text")
   ocrEngine         String?  @map("ocr_engine")
+  ocrConfidence     Float    @default(0) @map("ocr_confidence")
   suggestedMetadata Json?    @map("suggested_metadata")
   finalMetadata     Json?    @map("final_metadata")
   errorMessage      String?  @map("error_message")

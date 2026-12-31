@@ -1,8 +1,8 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { AdminSidebar } from "@/components/admin/admin-sidebar"
-import { AdminHeader } from "@/components/admin/admin-header"
+import { Sidebar } from "@/components/dashboard/sidebar"
+import { Header } from "@/components/dashboard/header"
 import {
   History,
   GitBranch,
@@ -60,10 +60,10 @@ export default function AdminVersionsPage() {
   return (
     <div className="flex min-h-screen bg-background w-full">
       <div className="hidden lg:block">
-        <AdminSidebar />
+        <Sidebar />
       </div>
       <main className="flex-1 w-full min-w-0 p-3 md:p-4 lg:p-6 lg:ml-64">
-        <AdminHeader
+        <Header
           title="Riwayat Versi Dokumen"
           description="Pantau versi terkini seluruh dokumen yang tersimpan dalam sistem arsip."
           badgeText="Versi"

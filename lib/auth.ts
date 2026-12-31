@@ -1,6 +1,7 @@
 import crypto from "crypto"
 import { cookies } from "next/headers"
 import prisma from "@/lib/db"
+import { ApiError } from "@/lib/api-error"
 
 export type Role = "admin" | "asn"
 export type CurrentUser = { id: string; name: string; identifier: string; role: Role }
@@ -50,8 +51,10 @@ export async function audit(user: CurrentUser, actionType: string, actionName: s
 }
 
 export function apiError(error: unknown) {
+  if (error instanceof ApiError) return Response.json({ success: false, error: error.message, ...error.extra }, { status: error.status })
   const message = error instanceof Error ? error.message : "Terjadi kesalahan pada server."
   if (message === "UNAUTHENTICATED") return Response.json({ success: false, error: "Silakan masuk terlebih dahulu." }, { status: 401 })
   if (message === "FORBIDDEN") return Response.json({ success: false, error: "Anda tidak memiliki akses untuk tindakan ini." }, { status: 403 })
+  console.error("[api]", error)
   return Response.json({ success: false, error: "Terjadi kesalahan pada server." }, { status: 500 })
 }

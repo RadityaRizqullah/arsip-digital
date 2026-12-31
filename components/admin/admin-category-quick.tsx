@@ -54,7 +54,7 @@ export function AdminCategoryQuick({
           {categories.map((cat) => (
             <Link
               key={cat.id}
-              href={`/admin/documents?category=${encodeURIComponent(cat.name)}`}
+              href={`/documents?category=${encodeURIComponent(cat.name)}`}
               className="flex items-center justify-between p-2 rounded-md border border-border hover:border-slate-300 dark:hover:border-slate-700 hover:bg-muted/40 transition-colors text-xs group"
             >
               <div className="flex items-center gap-2 min-w-0">

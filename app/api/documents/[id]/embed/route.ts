@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server"
 import prisma from "@/lib/db"
+import { ApiError } from "@/lib/api-error"
 import { requireUser, audit, apiError } from "@/lib/auth"
 import { getActiveEmbeddingConfig } from "@/lib/embedding"
 import { needsDocumentReembed } from "@/lib/embedding-config"
-import { embedSingleDocument } from "@/lib/embedding-reindex"
+import { embedSingleDocument } from "@/lib/semantic-index"
 
 export const dynamic = "force-dynamic"
 
@@ -81,6 +82,7 @@ export async function POST(
         dimensions: result.dimensions,
       })
     } catch (err) {
+      if (err instanceof ApiError) throw err
       const code = err instanceof Error ? err.message : String(err)
       if (code === "STORAGE_PATH_MISSING") {
         return NextResponse.json(

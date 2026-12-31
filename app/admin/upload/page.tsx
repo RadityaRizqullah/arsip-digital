@@ -1,4 +1,6 @@
-import { AdminSidebar } from "@/components/admin/admin-sidebar"
-import { AdminHeader } from "@/components/admin/admin-header"
-import { UploadWorkflow } from "@/components/upload/upload-workflow"
-export default function AdminUploadPage(){return <div className="flex min-h-screen bg-background w-full"><div className="hidden lg:block"><AdminSidebar/></div><main className="flex-1 w-full min-w-0 p-3 md:p-4 lg:p-6 lg:ml-64"><AdminHeader title="Unggah Dokumen & OCR Cerdas" description="Alur otomatisasi: Upload → OCR → Ekstraksi AI → Review Metadata → Arsip Digital."/><div className="mt-4 md:mt-5"><UploadWorkflow/></div></main></div>}
+import { redirect } from "next/navigation"
+import { LEGACY_ADMIN_REDIRECTS } from "@/lib/role-navigation"
+
+export default function AdminUploadPage() {
+  redirect(LEGACY_ADMIN_REDIRECTS["/admin/upload"])
+}

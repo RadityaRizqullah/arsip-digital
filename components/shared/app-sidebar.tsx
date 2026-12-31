@@ -8,6 +8,8 @@ import {
   LogOut,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { formatFileSize } from "@/lib/file-types"
+import { Progress } from "@/components/ui/progress"
 import { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -45,10 +47,20 @@ export interface AppSidebarProps {
     badgeText?: string
     showAdminShield?: boolean
   }
-  sections: SidebarNavSection[]
+  /** Menu for the signed-in role; undefined until the role is known. */
+  sections: (role?: string) => SidebarNavSection[]
   switchCard?: SidebarSwitchCard
   showStorageMeter?: boolean
 }
+
+interface StorageUsage {
+  usedBytes: number
+  limitBytes: number
+  documentCount: number
+}
+
+/** Fired on window after the Storage Limit changes, so an open sidebar shows it. */
+export const STORAGE_CHANGED = "storage-changed"
 
 interface UserProfile {
   name: string
@@ -104,10 +116,28 @@ export function AppSidebar({
     }
   }, [])
 
+  const [storage, setStorage] = useState<StorageUsage | null>(null)
+
+  useEffect(() => {
+    if (!showStorageMeter) return
+    const load = () =>
+      fetch("/api/storage")
+        .then((r) => r.json())
+        .then((data) => data.success && setStorage(data))
+        .catch(() => {})
+    load()
+    window.addEventListener(STORAGE_CHANGED, load)
+    return () => window.removeEventListener(STORAGE_CHANGED, load)
+  }, [showStorageMeter])
+
+  const storageFull = !!storage && storage.usedBytes >= storage.limitBytes
+
   const isItemActive = (href: string) => {
     if (href === "/" || href === "/admin") return pathname === href
     return pathname.startsWith(href)
   }
+
+  const isAdmin = !loadingUser && user?.role === "admin"
 
   const isSwitchVisible =
     switchCard &&
@@ -129,7 +159,7 @@ export function AppSidebar({
           <Link href={brand.href} className="flex items-center gap-3 group">
             <div className="w-9 h-9 rounded-md bg-primary flex items-center justify-center text-primary-foreground shrink-0 shadow-xs relative">
               <Landmark className="w-5 h-5" />
-              {brand.showAdminShield && (
+              {(brand.showAdminShield || isAdmin) && (
                 <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-amber-500 rounded-full flex items-center justify-center text-[8px] font-bold text-white shadow-xs">
                   <Shield className="w-2 h-2" />
                 </span>
@@ -140,9 +170,9 @@ export function AppSidebar({
                 <span className="text-sm font-semibold tracking-tight text-foreground truncate">
                   {brand.title}
                 </span>
-                {brand.badgeText && (
+                {(brand.badgeText || (isAdmin && "Admin")) && (
                   <span className="text-[10px] font-medium px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 shrink-0">
-                    {brand.badgeText}
+                    {brand.badgeText || "Admin"}
                   </span>
                 )}
               </div>
@@ -154,7 +184,7 @@ export function AppSidebar({
         </div>
 
         {/* Navigation Sections */}
-        {sections.map((section) => (
+        {sections(user?.role).map((section) => (
           <div key={section.title} className="space-y-1 mb-5">
             <p className="text-[11px] font-medium text-muted-foreground px-2.5 mb-1.5 uppercase tracking-wider">
               {section.title}
@@ -238,20 +268,23 @@ export function AppSidebar({
       {/* Footer Area */}
       <div className="mt-auto pt-3 border-t border-border">
         {/* Storage Capacity */}
-        {showStorageMeter && (
+        {showStorageMeter && storage && (
           <div className="p-2.5 rounded-md bg-muted/50 border border-border mb-3">
             <div className="flex items-center justify-between text-xs mb-1">
               <span className="font-medium text-foreground text-[11px]">Kapasitas Arsip</span>
-              <span className="text-muted-foreground text-[11px] font-mono tabular-nums">3.8 / 10 GB</span>
+              <span className="text-muted-foreground text-[11px] font-mono tabular-nums">
+                {formatFileSize(storage.usedBytes)} / {formatFileSize(storage.limitBytes)}
+              </span>
             </div>
-            <div className="w-full bg-border rounded-full h-1 overflow-hidden">
-              <div
-                className="bg-primary h-full rounded-full transition-all duration-300"
-                style={{ width: "38%" }}
-              />
-            </div>
-            <p className="text-[10px] text-muted-foreground mt-1.5 leading-tight">
-              1.420 dokumen tersinkronisasi aman
+            <Progress
+              aria-label="Kapasitas arsip terpakai"
+              value={Math.min(100, (storage.usedBytes / storage.limitBytes) * 100)}
+              className="h-1 bg-border"
+            />
+            <p className={cn("text-[10px] mt-1.5 leading-tight", storageFull ? "text-destructive" : "text-muted-foreground")}>
+              {storageFull
+                ? "Penyimpanan penuh, unggahan dihentikan"
+                : `${storage.documentCount.toLocaleString("id-ID")} dokumen di arsip`}
             </p>
           </div>
         )}

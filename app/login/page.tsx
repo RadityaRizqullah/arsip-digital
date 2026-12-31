@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import { getPostLoginRedirect } from "@/lib/role-navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -39,7 +40,7 @@ export default function LoginPage() {
       })
       const data = await response.json()
       if (!response.ok || !data.success) throw new Error(data.error ?? "Login gagal.")
-      router.push(data.user.role === "admin" ? "/admin" : "/")
+      router.push(getPostLoginRedirect(data.user?.role))
       router.refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login gagal.")

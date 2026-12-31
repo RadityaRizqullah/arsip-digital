@@ -85,10 +85,6 @@ function isConvexQuad(pts: [number, number][]): boolean {
 
 export interface ScanResult {
   jobId: string
-  extractedText?: string
-  ocrEngine?: string
-  avgConfidence?: number
-  filePath?: string
 }
 
 interface ScanDialogProps {
@@ -296,10 +292,7 @@ export function ScanDialog({ open, onOpenChange, onComplete }: ScanDialogProps) 
         throw new Error(data.error ?? "Gagal menyimpan hasil crop dokumen")
       }
 
-      onComplete({
-        jobId: data.jobId,
-        filePath: data.filePath,
-      })
+      onComplete({ jobId: data.jobId })
     } catch (err) {
       if (!mountedRef.current) return
       setStep("review")

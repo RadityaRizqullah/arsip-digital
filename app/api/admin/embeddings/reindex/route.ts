@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from "next/server"
 import { apiError, audit, requireUser } from "@/lib/auth"
 import {
   cancelBulkReindexJob,
-  getArchiveEmbeddingStats,
   getLatestReindexJob,
   startBulkReindexJob,
 } from "@/lib/embedding-reindex"
+import { getArchiveEmbeddingStats } from "@/lib/semantic-index"
 
 export const dynamic = "force-dynamic"
 

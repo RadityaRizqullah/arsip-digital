@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 
+// Only checks that a session cookie is present, so visitors get a quick redirect.
+// It proves nothing: every route and page must check the session itself (requireUser / currentUser).
 export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl
 
@@ -37,5 +39,5 @@ export function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/files).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 }

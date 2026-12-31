@@ -38,7 +38,7 @@ export const EMBEDDING_SETTING_KEYS = {
   dimensions: "embedding_dimensions",
 } as const
 
-export const SECRET_SETTING_KEYS = new Set<string>([EMBEDDING_SETTING_KEYS.apiKey])
+export const SECRET_SETTING_KEYS = new Set<string>([EMBEDDING_SETTING_KEYS.apiKey, "ai_suggest_api_key"])
 
 export interface EffectiveEmbeddingConfig {
   provider: EmbeddingProvider

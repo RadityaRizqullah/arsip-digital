@@ -23,8 +23,7 @@
 
 import { NextRequest, NextResponse } from "next/server"
 import { requireUser, apiError } from "@/lib/auth"
-
-const OCR_SERVICE_URL = process.env.OCR_SERVICE_URL ?? "http://127.0.0.1:8765"
+import { ocrServiceUrl } from "@/lib/ocr-client"
 
 export const dynamic = "force-dynamic"
 
@@ -40,7 +39,7 @@ export async function POST(_req: NextRequest) {
 
   let serviceRes: Response
   try {
-    serviceRes = await fetch(`${OCR_SERVICE_URL}/scan/session`, { method: "POST" })
+    serviceRes = await fetch(`${ocrServiceUrl()}/scan/session`, { method: "POST" })
   } catch {
     return NextResponse.json(
       { success: false, error: "OCR service unreachable. Make sure python/ocr_service.py is running." },
@@ -66,7 +65,7 @@ export async function POST(_req: NextRequest) {
   // the same LAN.
   const captureHost =
     process.env.NEXT_PUBLIC_OCR_CAPTURE_HOST ??
-    OCR_SERVICE_URL.replace("127.0.0.1", "localhost")
+    ocrServiceUrl().replace("127.0.0.1", "localhost")
 
   const captureUrl = `${captureHost}/scan/capture/${sessionId}`
   // Polling goes through Next.js (same-origin, authenticated)
@@ -93,7 +92,7 @@ export async function GET(req: NextRequest) {
 
   let serviceRes: Response
   try {
-    serviceRes = await fetch(`${OCR_SERVICE_URL}/scan/session/${sessionId}`)
+    serviceRes = await fetch(`${ocrServiceUrl()}/scan/session/${encodeURIComponent(sessionId)}`)
   } catch {
     return NextResponse.json(
       { success: false, error: "OCR service unreachable" },

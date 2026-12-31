@@ -2,7 +2,9 @@ import { Sidebar } from "@/components/dashboard/sidebar"
 import { Header } from "@/components/dashboard/header"
 import { DocumentDetailContent } from "@/components/documents/document-detail-content"
 import prisma from "@/lib/db"
-import { notFound } from "next/navigation"
+import { currentUser } from "@/lib/auth"
+import { canViewDocument } from "@/lib/document-access"
+import { notFound, redirect } from "next/navigation"
 import type { ArchiveDocument } from "@/lib/document-types"
 
 interface DocumentDetailPageProps {
@@ -10,9 +12,12 @@ interface DocumentDetailPageProps {
 }
 
 export default async function DocumentDetailPage({ params }: DocumentDetailPageProps) {
+  const user = await currentUser()
+  if (!user) redirect("/login")
+
   const { id } = await params
-  const doc = await prisma.document.findUnique({ where: { id } })
-  if (!doc) notFound()
+  const doc = await prisma.document.findUnique({ where: { id }, omit: { ocrFullText: true, thumbnailPath: true } })
+  if (!doc || !canViewDocument(user, doc)) notFound()
 
   return (
     <div className="flex min-h-screen bg-background w-full">

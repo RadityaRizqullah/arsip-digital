@@ -7,7 +7,7 @@ import {
   sanitizeSettingsRecord,
 } from "@/lib/embedding-config"
 
-const ALLOWED_PATCH_KEYS = new Set(["ai_suggest_enabled", "semantic_search_enabled"])
+const ALLOWED_PATCH_KEYS = new Set(["ai_suggest_enabled", "semantic_search_enabled", "storage_limit_gb"])
 
 async function buildSafeSettingsResponse(role: string) {
   const rows = await prisma.setting.findMany({ orderBy: { key: "asc" } })
@@ -47,7 +47,7 @@ export async function PATCH(req: NextRequest) {
     const updates = (await req.json()) as Record<string, unknown>
 
     const entries = Object.entries(updates)
-    for (const [key] of entries) {
+    for (const [key, value] of entries) {
       if (Object.values(EMBEDDING_SETTING_KEYS).includes(key as never)) {
         return NextResponse.json(
           { success: false, error: "Gunakan /api/admin/embeddings/config untuk mengubah pengaturan embedding." },
@@ -57,6 +57,12 @@ export async function PATCH(req: NextRequest) {
       if (!ALLOWED_PATCH_KEYS.has(key)) {
         return NextResponse.json(
           { success: false, error: `Pengaturan '${key}' tidak diizinkan.` },
+          { status: 400 }
+        )
+      }
+      if (key === "storage_limit_gb" && !(Number(String(value)) > 0 && Number.isFinite(Number(String(value))))) {
+        return NextResponse.json(
+          { success: false, error: "Batas penyimpanan harus berupa angka lebih dari 0 GB." },
           { status: 400 }
         )
       }

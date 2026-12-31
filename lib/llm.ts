@@ -1,46 +1,58 @@
 // ---------------------------------------------------------------------------
-// LLM client — configurable via environment variables.
+// LLM client for AI Suggest — any OpenAI-compatible provider.
 //
-// Required:
-//   AI_API_KEY          — API key for the LLM provider
-//
-// Optional (each has a sensible default):
-//   AI_API_BASE_URL     — Base URL for the OpenAI-compatible API
-//                         Default: https://openrouter.ai/api/v1
-//   AI_LLM_MODEL        — Chat model ID
-//                         Default: nvidia/nemotron-3-ultra-550b-a55b:free
-//   AI_SITE_URL         — HTTP-Referer header value (cosmetic, not required)
+// Configured by an Admin in Settings (`ai_suggest_*` rows in `settings`).
+// Until that is saved, these environment variables apply:
+//   AI_API_KEY          — API key (legacy alias: OPENROUTER_API_KEY)
+//   AI_API_BASE_URL     — Default: https://openrouter.ai/api/v1
+//   AI_LLM_MODEL        — Default: nvidia/nemotron-3-ultra-550b-a55b:free
+//                         (legacy alias: OPENROUTER_LLM_MODEL)
+//   AI_SITE_URL         — HTTP-Referer sent to OpenRouter
 //                         Default: NEXT_PUBLIC_SITE_URL or http://localhost:3000
-//
-// Legacy aliases (kept for backwards compatibility — prefer the AI_* names):
-//   OPENROUTER_API_KEY, OPENROUTER_LLM_MODEL
 // ---------------------------------------------------------------------------
 
-function getConfig() {
-  const apiKey =
-    process.env.AI_API_KEY ??
-    process.env.OPENROUTER_API_KEY
+import prisma from "@/lib/db"
+import { DEFAULT_OPENAI_BASE_URL, isOpenRouterUrl, sameNormalizedBaseUrl } from "@/lib/embedding-config"
 
-  if (!apiKey) {
-    throw new Error(
-      "AI_API_KEY (or legacy OPENROUTER_API_KEY) environment variable is not set"
-    )
+export const AI_SUGGEST_SETTING_KEYS = {
+  baseUrl: "ai_suggest_base_url",
+  apiKey: "ai_suggest_api_key",
+  model: "ai_suggest_model",
+} as const
+
+export interface LlmConfig {
+  baseUrl: string
+  apiKey: string
+  model: string
+}
+
+/** Saved settings win over `.env`; the `.env` key is only ever sent to the `.env` provider. */
+export function resolveLlmConfig(
+  settings: Record<string, string | undefined>,
+  env: Record<string, string | undefined> = process.env
+): LlmConfig {
+  const envBaseUrl = (env.AI_API_BASE_URL || DEFAULT_OPENAI_BASE_URL).replace(/\/+$/, "")
+  const baseUrl = settings[AI_SUGGEST_SETTING_KEYS.baseUrl] || envBaseUrl
+  const envApiKey = sameNormalizedBaseUrl(baseUrl, envBaseUrl)
+    ? (env.AI_API_KEY ?? env.OPENROUTER_API_KEY ?? "")
+    : ""
+
+  return {
+    baseUrl,
+    apiKey: settings[AI_SUGGEST_SETTING_KEYS.apiKey] || envApiKey,
+    model:
+      settings[AI_SUGGEST_SETTING_KEYS.model] ||
+      env.AI_LLM_MODEL ||
+      env.OPENROUTER_LLM_MODEL ||
+      "nvidia/nemotron-3-ultra-550b-a55b:free",
   }
+}
 
-  const baseUrl =
-    (process.env.AI_API_BASE_URL ?? "https://openrouter.ai/api/v1").replace(/\/$/, "")
-
-  const model =
-    process.env.AI_LLM_MODEL ??
-    process.env.OPENROUTER_LLM_MODEL ??
-    "nvidia/nemotron-3-ultra-550b-a55b:free"
-
-  const siteUrl =
-    process.env.AI_SITE_URL ??
-    process.env.NEXT_PUBLIC_SITE_URL ??
-    "http://localhost:3000"
-
-  return { apiKey, baseUrl, model, siteUrl }
+export async function getLlmSettings(): Promise<Record<string, string>> {
+  const rows = await prisma.setting.findMany({
+    where: { key: { in: Object.values(AI_SUGGEST_SETTING_KEYS) } },
+  })
+  return Object.fromEntries(rows.map((r) => [r.key, r.value]))
 }
 
 export function parseLLMResponse(rawText: string): string {
@@ -173,8 +185,10 @@ function friendlyLlmError(status: number, body: string): string {
   }
 
   switch (status) {
+    case 401:
+      return `LLM API: API key rejected (401) — an Admin must check the AI Suggest API key in Settings. ${orMessage ?? ""}`
     case 402:
-      return `LLM API: insufficient credits (402). Add credits at https://openrouter.ai/credits. ${orMessage ?? ""}`
+      return `LLM API: insufficient credits (402) — top up the provider account. ${orMessage ?? ""}`
     case 403:
       return `LLM API: access denied (403) — budget or guardrail limit exceeded. ${orMessage ?? ""}`
     case 429:
@@ -190,9 +204,22 @@ function friendlyLlmError(status: number, body: string): string {
 
 export async function callLLM(
   systemPrompt: string,
-  userPrompt: string
+  userPrompt: string,
+  config?: LlmConfig
 ): Promise<string> {
-  const { apiKey, baseUrl, model, siteUrl } = getConfig()
+  const { apiKey, baseUrl, model } = config ?? resolveLlmConfig(await getLlmSettings())
+  const isOpenRouter = isOpenRouterUrl(baseUrl)
+  if (isOpenRouter && !apiKey) {
+    throw new Error("LLM API: no API key configured — an Admin must set the AI Suggest API key in Settings.")
+  }
+
+  const headers: Record<string, string> = { "Content-Type": "application/json" }
+  // Local servers such as Ollama need no key.
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`
+  if (isOpenRouter) {
+    headers["HTTP-Referer"] =
+      process.env.AI_SITE_URL ?? process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"
+  }
 
   const MAX_ATTEMPTS = 3
   const RETRYABLE = new Set([429, 503])
@@ -202,24 +229,27 @@ export async function callLLM(
     // Upgrade path: switch to ReadableStream reader if real-time UI streaming is required.
     const response = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer": siteUrl,
-      },
+      headers,
       body: JSON.stringify({
         model,
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
         ],
-        temperature: 0.2,
-        // Generous budget so reasoning models still emit content after thinking.
-        max_tokens: 4096,
         stream: false,
-        // Suppress reasoning tokens in the response (OpenRouter-specific hint).
-        include_reasoning: false,
+        // Other providers reject some of these with HTTP 400 (include_reasoning is
+        // OpenRouter-only; OpenAI reasoning models refuse max_tokens and temperature).
+        ...(isOpenRouter && {
+          temperature: 0.2,
+          // Generous budget so reasoning models still emit content after thinking.
+          max_tokens: 4096,
+          include_reasoning: false,
+        }),
       }),
+      signal: AbortSignal.timeout(120_000),
+    }).catch((err) => {
+      // Node only says "fetch failed"; the reason is in the cause.
+      throw new Error(`LLM API: cannot reach the provider (${err.cause?.code || err.cause?.message || err.message})`)
     })
 
     // Always read body as text so we can handle HTML error pages.
@@ -257,7 +287,7 @@ export async function callLLM(
 // - Lokasi Simpan is an internal field filled by staff.
 // All other fields may return null when the information cannot be confidently
 // extracted — the AI must NOT invent values.
-export async function suggestDocumentMetadata(ocrText: string): Promise<{
+export async function suggestDocumentMetadata(ocrText: string, config?: LlmConfig): Promise<{
   title: string | null
   documentNumber: string | null
   year: string | null
@@ -290,7 +320,8 @@ Balas HANYA dengan JSON berikut (tanpa markdown, tanpa penjelasan):
   "tags": "tag relevan dipisah koma maksimal 5 tag, atau null jika tidak ada"
 }`
 
-  const raw = await callLLM(systemPrompt, userPrompt)
+  // Local reasoning models put their thinking, which may contain braces, inside the content.
+  const raw = (await callLLM(systemPrompt, userPrompt, config)).replace(/<think>[\s\S]*?<\/think>/g, "")
 
   const jsonMatch = raw.match(/\{[\s\S]*\}/)
   if (!jsonMatch) {

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import prisma, { Prisma } from "@/lib/db"
-import { apiError, requireUser, audit } from "@/lib/auth"
-import { deleteDocumentStorage } from "@/lib/storage"
+import { apiError, requireUser } from "@/lib/auth"
+import { purgeDeletedDocuments, restoreDocument } from "@/lib/deletion"
 
 export async function GET(req: NextRequest) {
   try {
@@ -24,9 +24,6 @@ export async function GET(req: NextRequest) {
     if (statusParam === "pending") {
       where.deletionStatus = "pending_deletion"
       where.deletionRequests = { some: { status: "pending" } }
-    } else if (statusParam === "trash") {
-      where.deletionStatus = "pending_deletion"
-      where.deletionRequests = { none: { status: "pending" } }
     } else if (statusParam === "completed" || statusParam === "deleted") {
       where.OR = [
         { deletionStatus: "deleted" },
@@ -48,7 +45,7 @@ export async function GET(req: NextRequest) {
     }
 
     // ponytail: relation lookup for latest deletion request. Upgrade to dedicated historical purge table when volume > 100k.
-    const [trash, total, allCount, pendingCount, trashCount, completedCount] =
+    const [trash, total, allCount, pendingCount, completedCount] =
       await prisma.$transaction([
         prisma.document.findMany({
           where,
@@ -107,12 +104,6 @@ export async function GET(req: NextRequest) {
         }),
         prisma.document.count({
           where: {
-            deletionStatus: "pending_deletion",
-            deletionRequests: { none: { status: "pending" } },
-          },
-        }),
-        prisma.document.count({
-          where: {
             OR: [
               { deletionStatus: "deleted" },
               { deletionRequests: { some: { status: "completed" } } },
@@ -128,7 +119,6 @@ export async function GET(req: NextRequest) {
       counts: {
         all: allCount,
         pending: pendingCount,
-        trash: trashCount,
         completed: completedCount,
       },
     })
@@ -137,74 +127,12 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
-  try {
-    const user = await requireUser()
-    const body = await req.json()
-    if (!body.id) return NextResponse.json({ success: false, error: "ID dokumen wajib diisi." }, { status: 400 })
-    const now = new Date()
-    await prisma.document.update({
-      where: { id: body.id },
-      data: {
-        deletedAt: now,
-        deleted_at: now,
-        deletionStatus: "pending_deletion",
-        deletedBy: user.name,
-        deleteReason: body.reason ?? "Dihapus melalui UI",
-      },
-    })
-    const doc = await prisma.document.findUnique({ where: { id: body.id }, select: { title: true } })
-    await audit(user, "delete", "Memindahkan ke Sampah", doc?.title ?? "Dokumen", "Dokumen dipindahkan ke tempat sampah", req)
-    return NextResponse.json({ success: true })
-  } catch (err) {
-    return apiError(err)
-  }
-}
-
 export async function PATCH(req: NextRequest) {
   try {
     const user = await requireUser(["admin"])
-    const body = await req.json()
-    if (!body.id) return NextResponse.json({ success: false, error: "ID dokumen wajib diisi." }, { status: 400 })
-
-    const doc = await prisma.document.findUnique({
-      where: { id: body.id },
-      select: { id: true, title: true, deletionStatus: true },
-    })
-
-    if (!doc) {
-      return NextResponse.json({ success: false, error: "Dokumen tidak ditemukan." }, { status: 404 })
-    }
-
-    if (doc.deletionStatus === "deleted") {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Dokumen telah dihapus permanen dan berkas fisiknya telah dimusnahkan. Tidak dapat dipulihkan.",
-        },
-        { status: 400 },
-      )
-    }
-
-    await prisma.document.update({
-      where: { id: body.id },
-      data: {
-        deletedAt: null,
-        deleted_at: null,
-        deletionStatus: "active",
-        deletedBy: null,
-        deleteReason: "",
-      },
-    })
-
-    await audit(
-      user,
-      "restore",
-      "Memulihkan Dokumen",
-      doc.title ?? "Dokumen",
-      "Dokumen dipulihkan dari tempat sampah",
-      req,
-    )
+    const { id } = await req.json()
+    if (!id) return NextResponse.json({ success: false, error: "ID dokumen wajib diisi." }, { status: 400 })
+    await restoreDocument(user, id, req)
     return NextResponse.json({ success: true })
   } catch (err) {
     return apiError(err)
@@ -214,46 +142,10 @@ export async function PATCH(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   try {
     const user = await requireUser(["admin"])
-    const body = await req.json()
-    if (!body.id) return NextResponse.json({ success: false, error: "ID dokumen wajib diisi." }, { status: 400 })
-    const doc = await prisma.document.findUnique({
-      where: { id: body.id },
-      select: { id: true, storagePath: true, title: true, deletionStatus: true },
-    })
-    if (!doc) {
-      return NextResponse.json({ success: false, error: "Dokumen tidak ditemukan." }, { status: 404 })
-    }
-
-    if (doc.storagePath) {
-      const storageResult = deleteDocumentStorage(body.id, doc.storagePath)
-      if (!storageResult.success) {
-        await audit(
-          user,
-          "delete_permanent",
-          "Menghapus Permanen Dokumen Gagal",
-          doc.title,
-          `Gagal menghapus file fisik storage/documents/${body.id}/: ${storageResult.error}`,
-          req,
-          "FAILED",
-        )
-        return NextResponse.json(
-          { success: false, error: `Gagal menghapus file fisik dokumen: ${storageResult.error}` },
-          { status: 500 },
-        )
-      }
-    }
-
-    await prisma.document.delete({ where: { id: body.id } })
-    await audit(
-      user,
-      "delete_permanent",
-      "Menghapus Dokumen Permanen",
-      doc.title,
-      `Dokumen dan seluruh berkas fisik di storage/documents/${body.id}/ dihapus permanen oleh ${user.name}`,
-      req,
-      "SUCCESS",
-    )
-    return NextResponse.json({ success: true })
+    // Only Purge All: any other document leaves the Archive through a Deletion Request.
+    const { all } = await req.json()
+    if (all !== true) return NextResponse.json({ success: false, error: "Permintaan tidak valid." }, { status: 400 })
+    return NextResponse.json({ success: true, ...(await purgeDeletedDocuments(user, req)) })
   } catch (err) {
     return apiError(err)
   }

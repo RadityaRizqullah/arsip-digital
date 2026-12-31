@@ -46,7 +46,7 @@ Domain terminology for E-Arsip Kelurahan Duren Tiga.
 
 ## Archival
 
-**Verb.** The process of permanently storing a document in the system. Completes when staff confirm metadata in Step 5 of the Upload Wizard, at which point the document becomes searchable and immutable (except by Admin edit).
+**Verb.** The process of permanently storing a document in the system. Completes when staff confirm metadata in the Upload Wizard, at which point the Upload Job becomes a Document with status `"archived"`, searchable and immutable (except by Admin edit).
 
 *Use "archive" as the verb, not "upload" – uploading is just Step 1.*
 
@@ -78,9 +78,17 @@ Domain terminology for E-Arsip Kelurahan Duren Tiga.
 
 ## Deletion Request
 
-**Noun.** A formal request by ASN Staff to remove a document from the archive. Requires Admin approval. Includes a predefined reason (duplicate, incorrect upload, retention expired, damaged original, legal request) plus mandatory freeform justification.
+**Noun.** A formal request by ASN Staff to remove a document from the archive. Requires Admin approval. Includes a mandatory freeform reason. While the request is open the document is `"pending_deletion"`: hidden from the Archive and searches, but still visible to its owner and Admins.
 
-*Once approved, the document is soft-deleted (`deletedAt` set, `deletionStatus: "approved"`) and excluded from searches.*
+*Once approved, the document becomes `"deleted"`: its files, OCR text, NIK and embedding are destroyed for good, and the bare record stays in the trash until an Admin runs Purge All, which removes the records of all `"deleted"` documents. The audit log keeps the proof of deletion. If the request is rejected, or the document is restored, it returns to `"active"`.*
+
+---
+
+## Document Owner
+
+**Noun.** The user who archived the document, stored in `Document.uploadedById`. Only the owner or an Admin can file a Deletion Request. Empty for older documents whose uploader cannot be proven; for those only an Admin can.
+
+*`Document.uploadedBy` is only the display name at upload time. Never use it to decide who owns a document.*
 
 ---
 
@@ -118,7 +126,7 @@ Domain terminology for E-Arsip Kelurahan Duren Tiga.
 
 **Noun.** Step 2.5 in the Upload Wizard, where staff verify and edit OCR-extracted text before AI metadata suggestion. Shows the document image side-by-side with editable text, highlighting low-confidence words.
 
-*Can be skipped if OCR confidence is universally high (>0.9 across all text blocks).*
+*Planned, not built yet: the wizard goes straight from OCR to AI metadata suggestion.*
 
 ---
 
@@ -146,6 +154,12 @@ Domain terminology for E-Arsip Kelurahan Duren Tiga.
 
 ---
 
+## Storage Limit
+
+**Noun.** The maximum space for files, set by an Admin in settings (default 10 GB). Documents, files pending deletion and unfinished Upload Jobs count; AI models do not. A file that would exceed the limit is refused for every user, Admins included. Files already uploaded can still be archived.
+
+---
+
 ## Storage Location
 
 **Noun.** Freeform text reference to where a physical document is stored (e.g., "Ruang Arsip, Rak 5, Kotak 23"). Stored in `Document.storageLocation`. Null for born-digital documents.
@@ -156,9 +170,9 @@ Domain terminology for E-Arsip Kelurahan Duren Tiga.
 
 ## Upload Job
 
-**Noun.** A record tracking the progress of a document through the Upload Wizard (`DocumentUploadJob` table). Persists across sessions, allowing staff to resume incomplete uploads after re-login. Jobs expire after 24 hours.
+**Noun.** A record tracking the progress of a document through the Upload Wizard (`DocumentUploadJob` table). Persists across sessions, allowing staff to resume incomplete uploads after re-login. Jobs count as abandoned after 7 days without activity and are removed when an Admin runs the cleanup.
 
-*Stores intermediate state: uploaded file path, OCR text, AI-suggested metadata, current step, error messages.*
+*The only memory of the wizard: uploaded file path, OCR text, AI-suggested metadata, the metadata draft typed by staff, current step, error messages.*
 
 ---
 
@@ -171,7 +185,7 @@ Domain terminology for E-Arsip Kelurahan Duren Tiga.
 4. Metadata review/editing
 5. Confirmation
 
-*Staff can resume an incomplete wizard after re-login by clicking the "resume upload" banner.*
+*An incomplete wizard resumes by itself when staff open the upload page again. OCR never starts by itself: a file that was only uploaded waits in step 1 until staff click "Mulai Scanning OCR".*
 
 ---
 
@@ -185,6 +199,6 @@ Domain terminology for E-Arsip Kelurahan Duren Tiga.
 
 ## Version
 
-**Noun.** An integer counter incremented each time a document's metadata is edited by an Admin. Stored in `Document.version`. Starts at 1 on creation.
+**Noun.** A counter raised each time an Admin changes a document's metadata. Stored in `Document.version` as text: `"v1.0"` on creation, then `"v2.0"`, `"v3.0"`.
 
 *File replacement is not supported – editing only changes metadata. To "update" a file, delete the old document and upload a new one.*

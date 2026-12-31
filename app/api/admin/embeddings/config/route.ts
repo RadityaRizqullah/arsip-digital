@@ -17,7 +17,8 @@ import {
   testOpenAICompatibleEmbedding,
   type LocalModelRuntimeStatus,
 } from "@/lib/embedding"
-import { getArchiveEmbeddingStats, getLatestReindexJob } from "@/lib/embedding-reindex"
+import { getLatestReindexJob } from "@/lib/embedding-reindex"
+import { getArchiveEmbeddingStats } from "@/lib/semantic-index"
 
 export const dynamic = "force-dynamic"
 

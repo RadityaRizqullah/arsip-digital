@@ -1,8 +1,8 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { AdminSidebar } from "@/components/admin/admin-sidebar"
-import { AdminHeader } from "@/components/admin/admin-header"
+import { Sidebar } from "@/components/dashboard/sidebar"
+import { Header } from "@/components/dashboard/header"
 import {
   Trash2,
   RotateCcw,
@@ -46,7 +46,6 @@ interface TrashDocument {
   fileSize: string
   fileType: string
   deletionStatus: string
-  hasPendingRequest: boolean
   isCompleted: boolean
   deletionRequest?: {
     id: string
@@ -72,21 +71,18 @@ interface TrashDocument {
 interface TrashCounts {
   all: number
   pending: number
-  trash: number
   completed: number
 }
 
 export default function AdminTrashPage() {
   const { toast } = useToast()
   const [trashDocs, setTrashDocs] = useState<TrashDocument[]>([])
-  const [counts, setCounts] = useState<TrashCounts>({ all: 0, pending: 0, trash: 0, completed: 0 })
+  const [counts, setCounts] = useState<TrashCounts>({ all: 0, pending: 0, completed: 0 })
   const [searchQuery, setSearchQuery] = useState("")
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState<string>("all")
 
-  const [restoreTarget, setRestoreTarget] = useState<TrashDocument | null>(null)
-  const [permanentTarget, setPermanentTarget] = useState<TrashDocument | null>(null)
-  const [isEmptyTrashOpen, setIsEmptyTrashOpen] = useState(false)
+  const [isPurgeOpen, setIsPurgeOpen] = useState(false)
 
   // Deletion request modals
   const [approveTarget, setApproveTarget] = useState<TrashDocument | null>(null)
@@ -110,7 +106,6 @@ export default function AdminTrashPage() {
         const docs: TrashDocument[] = (data.trash || []).map((d: any) => {
           const req = d.deletionRequests?.[0] || null
           const isCompleted = d.deletionStatus === "deleted" || req?.status === "completed"
-          const hasPending = d.deletionStatus === "pending_deletion" && req?.status === "pending"
 
           return {
             id: d.id,
@@ -124,7 +119,6 @@ export default function AdminTrashPage() {
             fileSize: d.fileSize || "-",
             fileType: d.fileType || "PDF",
             deletionStatus: d.deletionStatus,
-            hasPendingRequest: hasPending,
             isCompleted: isCompleted,
             deletionRequest: req
               ? {
@@ -155,74 +149,55 @@ export default function AdminTrashPage() {
     loadTrash()
   }, [loadTrash])
 
-  const handleRestore = async () => {
-    if (!restoreTarget) return
-    try {
-      const res = await fetch("/api/trash", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: restoreTarget.id }),
-      })
-      const data = await res.json()
-      if (res.ok && data.success) {
-        toast({
-          title: "Dokumen Berhasil Dipulihkan",
-          description: `Arsip "${restoreTarget.title}" telah dikembalikan ke status aktif.`,
-        })
-        setRestoreTarget(null)
-        loadTrash()
-      } else {
-        toast({ variant: "destructive", title: "Gagal memulihkan", description: data.error })
-      }
-    } catch {
-      toast({ variant: "destructive", title: "Gagal memulihkan", description: "Silakan coba lagi." })
-    }
-  }
-
-  const handlePermanentDelete = async () => {
-    if (!permanentTarget) return
+  const handlePurgeAll = async () => {
+    setActionLoading(true)
     try {
       const res = await fetch("/api/trash", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: permanentTarget.id }),
+        body: JSON.stringify({ all: true }),
       })
       const data = await res.json()
-      if (res.ok && data.success) {
-        toast({
-          variant: "destructive",
-          title: "Dokumen Dihapus Permanen",
-          description: `Berkas "${permanentTarget.title}" telah dimusnahkan.`,
-        })
-        setPermanentTarget(null)
-        loadTrash()
-      } else {
-        toast({ variant: "destructive", title: "Gagal menghapus", description: data.error })
-      }
-    } catch {
-      toast({ variant: "destructive", title: "Gagal menghapus", description: "Silakan coba lagi." })
+      if (!res.ok || !data.success) throw new Error(data.error)
+      toast({
+        variant: data.errorCount > 0 ? "destructive" : "default",
+        title: data.errorCount > 0 ? "Sebagian Dokumen Gagal Dihapus" : "Purge All Selesai",
+        description: `${data.deletedCount} dokumen dihapus permanen${data.errorCount > 0 ? `, ${data.errorCount} gagal` : ""}.`,
+      })
+      setIsPurgeOpen(false)
+    } catch (err) {
+      toast({
+        variant: "destructive",
+        title: "Purge All Gagal",
+        description: (err instanceof Error && err.message) || "Silakan coba lagi.",
+      })
+    } finally {
+      setActionLoading(false)
+      loadTrash()
     }
   }
 
-  const handleEmptyTrash = async () => {
+  /** Documents trashed by an earlier version have no Deletion Request to approve or reject. */
+  const handleRestore = async (doc: TrashDocument) => {
+    setActionLoading(true)
     try {
-      const docsToDelete = trashDocs.filter((d) => !d.hasPendingRequest && !d.isCompleted)
-      for (const d of docsToDelete) {
-        await fetch("/api/trash", {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: d.id }),
-        })
-      }
+      const res = await fetch("/api/trash", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: doc.id }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.success) throw new Error(data.error)
+      toast({ title: "Dokumen Dipulihkan", description: `Dokumen "${doc.title}" kembali ke status aktif.` })
+    } catch (err) {
       toast({
         variant: "destructive",
-        title: "Tempat Sampah Dikosongkan",
-        description: `${docsToDelete.length} berkas karantina telah dimusnahkan permanen.`,
+        title: "Pemulihan Gagal",
+        description: (err instanceof Error && err.message) || "Silakan coba lagi.",
       })
-      setIsEmptyTrashOpen(false)
+    } finally {
+      setActionLoading(false)
       loadTrash()
-    } catch {
-      toast({ variant: "destructive", title: "Gagal mengosongkan", description: "Silakan coba lagi." })
     }
   }
 
@@ -295,28 +270,26 @@ export default function AdminTrashPage() {
     }
   }
 
-  const activeQuarantineCount = counts.trash
-
   return (
     <div className="flex min-h-screen bg-background w-full">
       <div className="hidden lg:block">
-        <AdminSidebar />
+        <Sidebar />
       </div>
 
       <main className="flex-1 w-full min-w-0 p-3 md:p-4 lg:p-6 lg:ml-64">
-        <AdminHeader
+        <Header
           title="Tempat Sampah & Persetujuan Hapus"
-          description="Pusat kendali dokumen karantina, antrean persetujuan penghapusan staf, dan riwayat pemusnahan berkas digital."
+          description="Antrean persetujuan penghapusan staf, dan riwayat pemusnahan berkas digital."
           badgeText="Trash Management"
           actions={
-            activeQuarantineCount > 0 && (
+            counts.completed > 0 && (
               <Button
                 variant="destructive"
-                onClick={() => setIsEmptyTrashOpen(true)}
+                onClick={() => setIsPurgeOpen(true)}
                 className="h-9 text-xs sm:text-sm gap-1.5 shadow-2xs"
               >
                 <Flame className="w-4 h-4" />
-                Kosongkan Karantina ({activeQuarantineCount})
+                Purge All ({counts.completed})
               </Button>
             )
           }
@@ -330,7 +303,7 @@ export default function AdminTrashPage() {
               Kebijakan Retensi & Pemusnahan Berkas
             </p>
             <p className="text-muted-foreground leading-relaxed">
-              Dokumen dengan permohonan staf membutuhkan persetujuan Administrator sebelum dimusnahkan. Dokumen dalam status <strong>Selesai</strong> telah dimusnahkan berkas fisiknya dari storage dan tersimpan sebagai jejak audit permanen.
+              Dokumen dengan permohonan staf membutuhkan persetujuan Administrator sebelum dimusnahkan. Dokumen dalam status <strong>Selesai</strong> telah dimusnahkan berkas fisiknya dari storage. Catatannya tetap tampil di sini sampai Anda menjalankan <strong>Purge All</strong>.
             </p>
           </div>
         </div>
@@ -344,17 +317,13 @@ export default function AdminTrashPage() {
                 onValueChange={setStatusFilter}
                 className="w-full sm:w-auto"
               >
-                <TabsList className="grid grid-cols-2 sm:grid-cols-4 w-full sm:w-auto">
+                <TabsList className="grid grid-cols-3 w-full sm:w-auto">
                   <TabsTrigger value="all" className="text-xs">
                     Semua ({counts.all})
                   </TabsTrigger>
                   <TabsTrigger value="pending" className="text-xs">
                     <ShieldAlert className="w-3 h-3 mr-1 text-amber-500" />
                     Pending ({counts.pending})
-                  </TabsTrigger>
-                  <TabsTrigger value="trash" className="text-xs">
-                    <Trash2 className="w-3 h-3 mr-1 text-sky-500" />
-                    Karantina ({counts.trash})
                   </TabsTrigger>
                   <TabsTrigger value="completed" className="text-xs">
                     <CheckCircle2 className="w-3 h-3 mr-1 text-emerald-500" />
@@ -398,8 +367,6 @@ export default function AdminTrashPage() {
                 <h3 className="text-sm font-bold text-foreground">
                   {statusFilter === "pending"
                     ? "Tidak Ada Permintaan Penghapusan"
-                    : statusFilter === "trash"
-                    ? "Tempat Sampah Karantina Kosong"
                     : statusFilter === "completed"
                     ? "Belum Ada Dokumen yang Telah Dimusnahkan"
                     : "Tempat Sampah Kosong"}
@@ -407,8 +374,6 @@ export default function AdminTrashPage() {
                 <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
                   {statusFilter === "pending"
                     ? "Tidak ada permohonan penghapusan yang menunggu persetujuan admin."
-                    : statusFilter === "trash"
-                    ? "Tidak ada dokumen yang berada dalam masa karantina 30 hari."
                     : statusFilter === "completed"
                     ? "Belum ada dokumen yang riwayat pemusnahannya tercatat."
                     : "Tidak ada dokumen arsip dalam kategori ini."}
@@ -425,11 +390,7 @@ export default function AdminTrashPage() {
                           <h3 className="text-sm font-semibold text-foreground leading-tight">
                             {doc.title}
                           </h3>
-                          {doc.hasPendingRequest ? (
-                            <Badge className="bg-amber-500 hover:bg-amber-600 text-white border-0 text-[10px]">
-                              Menunggu Persetujuan
-                            </Badge>
-                          ) : doc.isCompleted ? (
+                          {doc.isCompleted ? (
                             <Badge
                               variant="outline"
                               className="bg-muted text-muted-foreground border-border text-[10px] gap-1 font-medium"
@@ -438,11 +399,8 @@ export default function AdminTrashPage() {
                               Dimusnahkan / Selesai
                             </Badge>
                           ) : (
-                            <Badge
-                              variant="outline"
-                              className="bg-sky-500/10 text-sky-600 border-sky-500/20 text-[10px] font-medium"
-                            >
-                              Karantina (30 Hari)
+                            <Badge className="bg-amber-500 hover:bg-amber-600 text-white border-0 text-[10px]">
+                              {doc.deletionRequest?.status === "pending" ? "Menunggu Persetujuan" : "Tanpa Permintaan"}
                             </Badge>
                           )}
                         </div>
@@ -464,7 +422,22 @@ export default function AdminTrashPage() {
 
                       {/* Action Buttons */}
                       <div className="flex items-center gap-2 shrink-0">
-                        {doc.hasPendingRequest ? (
+                        {doc.isCompleted ? (
+                          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-muted border border-border/60 text-[11px] text-muted-foreground">
+                            <ShieldCheck className="w-3.5 h-3.5 text-muted-foreground" />
+                            <span>Arsip Dimusnahkan (Read-only)</span>
+                          </div>
+                        ) : doc.deletionRequest?.status !== "pending" ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 text-xs gap-1"
+                            onClick={() => handleRestore(doc)}
+                            disabled={actionLoading}
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" /> Pulihkan
+                          </Button>
+                        ) : (
                           <>
                             <Button
                               variant="outline"
@@ -486,30 +459,6 @@ export default function AdminTrashPage() {
                               <Trash2 className="w-3.5 h-3.5" /> Setujui Hapus Permanen
                             </Button>
                           </>
-                        ) : doc.isCompleted ? (
-                          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-muted border border-border/60 text-[11px] text-muted-foreground">
-                            <ShieldCheck className="w-3.5 h-3.5 text-muted-foreground" />
-                            <span>Arsip Dimusnahkan (Read-only)</span>
-                          </div>
-                        ) : (
-                          <>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="h-8 text-xs border-emerald-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 gap-1"
-                              onClick={() => setRestoreTarget(doc)}
-                            >
-                              <RotateCcw className="w-3.5 h-3.5" /> Pulihkan
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-8 text-xs text-destructive hover:bg-destructive/10 gap-1"
-                              onClick={() => setPermanentTarget(doc)}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" /> Hapus Permanen
-                            </Button>
-                          </>
                         )}
                       </div>
                     </div>
@@ -518,11 +467,7 @@ export default function AdminTrashPage() {
                     <div className="bg-muted/40 rounded-md p-3 border border-border/50 text-xs mb-3">
                       <div className="flex items-center justify-between mb-1">
                         <span className="font-semibold text-muted-foreground text-[11px]">
-                          {doc.hasPendingRequest
-                            ? "Alasan Pengajuan Penghapusan:"
-                            : doc.isCompleted
-                            ? "Alasan Pemusnahan Dokumen:"
-                            : "Alasan Penghapusan (Karantina):"}
+                          {doc.isCompleted ? "Alasan Pemusnahan Dokumen:" : "Alasan Pengajuan Penghapusan:"}
                         </span>
                       </div>
                       <p className="text-foreground italic">"{doc.reason}"</p>
@@ -532,7 +477,7 @@ export default function AdminTrashPage() {
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs text-muted-foreground gap-2 pt-2 border-t border-border/40">
                       <div className="flex items-center gap-2 flex-wrap">
                         <User className="w-3.5 h-3.5 text-primary" />
-                        {doc.hasPendingRequest && doc.deletionRequest ? (
+                        {!doc.isCompleted && doc.deletionRequest ? (
                           <span>
                             Diajukan oleh: <strong className="text-foreground">{doc.deletionRequest.requester?.name || "Staf"}</strong>
                             {doc.deletionRequest.requester?.role && ` (${doc.deletionRequest.requester.role.toUpperCase()})`}
@@ -562,88 +507,26 @@ export default function AdminTrashPage() {
           </CardContent>
         </Card>
 
-        {/* Restore Dialog */}
-        <Dialog open={!!restoreTarget} onOpenChange={(open) => !open && setRestoreTarget(null)}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle className="text-base font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
-                <RotateCcw className="w-5 h-5" /> Pulihkan Dokumen Arsip?
-              </DialogTitle>
-              <DialogDescription className="text-xs">
-                Dokumen akan dikembalikan ke daftar arsip aktif dan dapat diakses kembali oleh seluruh staf pelayanan.
-              </DialogDescription>
-            </DialogHeader>
-
-            {restoreTarget && (
-              <div className="space-y-3 pt-2 text-xs">
-                <div className="p-3 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-foreground">
-                  <p className="font-semibold text-xs">{restoreTarget.title}</p>
-                  <p className="text-[11px] font-mono text-muted-foreground mt-0.5">{restoreTarget.documentNumber}</p>
-                </div>
-
-                <DialogFooter className="pt-2 gap-2">
-                  <Button variant="outline" size="sm" onClick={() => setRestoreTarget(null)} className="text-xs">
-                    Batal
-                  </Button>
-                  <Button size="sm" onClick={handleRestore} className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5">
-                    <RotateCcw className="w-3.5 h-3.5" /> Ya, Pulihkan Sekarang
-                  </Button>
-                </DialogFooter>
-              </div>
-            )}
-          </DialogContent>
-        </Dialog>
-
-        {/* Permanent Delete Dialog (for quarantined documents) */}
-        <Dialog open={!!permanentTarget} onOpenChange={(open) => !open && setPermanentTarget(null)}>
+        {/* Purge All Dialog */}
+        <Dialog open={isPurgeOpen} onOpenChange={setIsPurgeOpen}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle className="text-base font-semibold text-destructive flex items-center gap-2">
-                <AlertTriangle className="w-5 h-5" /> Hapus Permanen Dokumen Ini?
+                <Flame className="w-5 h-5" /> Hapus Permanen Semua Dokumen Terhapus?
               </DialogTitle>
               <DialogDescription className="text-xs">
-                Tindakan ini bersifat permanen dan tidak dapat dibatalkan. Berkas digital dan riwayat OCR akan dihapus sepenuhnya dari server.
-              </DialogDescription>
-            </DialogHeader>
-
-            {permanentTarget && (
-              <div className="space-y-3 pt-2 text-xs">
-                <div className="p-3 rounded-md bg-destructive/10 border border-destructive/20 text-foreground">
-                  <p className="font-semibold text-xs">{permanentTarget.title}</p>
-                  <p className="text-[11px] font-mono text-muted-foreground mt-0.5">{permanentTarget.documentNumber}</p>
-                </div>
-
-                <DialogFooter className="pt-2 gap-2">
-                  <Button variant="outline" size="sm" onClick={() => setPermanentTarget(null)} className="text-xs">
-                    Batal
-                  </Button>
-                  <Button variant="destructive" size="sm" onClick={handlePermanentDelete} className="text-xs gap-1.5">
-                    <Trash2 className="w-3.5 h-3.5" /> Ya, Hapus Permanen
-                  </Button>
-                </DialogFooter>
-              </div>
-            )}
-          </DialogContent>
-        </Dialog>
-
-        {/* Empty Trash Dialog */}
-        <Dialog open={isEmptyTrashOpen} onOpenChange={setIsEmptyTrashOpen}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle className="text-base font-semibold text-destructive flex items-center gap-2">
-                <Flame className="w-5 h-5" /> Kosongkan Seluruh Tempat Sampah Karantina?
-              </DialogTitle>
-              <DialogDescription className="text-xs">
-                Anda akan menghapus permanen {activeQuarantineCount} berkas karantina. Berkas yang telah disetujui pemusnahannya tidak terpengaruh.
+                {counts.completed} dokumen berstatus Selesai akan dihapus permanen dari Tempat Sampah, termasuk yang tidak
+                tampil karena pencarian. Tindakan ini tidak dapat dibatalkan. Permintaan yang masih Pending tidak
+                terpengaruh dan jejak penghapusan tetap ada di Audit Log.
               </DialogDescription>
             </DialogHeader>
 
             <DialogFooter className="pt-3 gap-2">
-              <Button variant="outline" size="sm" onClick={() => setIsEmptyTrashOpen(false)} className="text-xs">
+              <Button variant="outline" size="sm" onClick={() => setIsPurgeOpen(false)} disabled={actionLoading} className="text-xs">
                 Batal
               </Button>
-              <Button variant="destructive" size="sm" onClick={handleEmptyTrash} className="text-xs gap-1.5">
-                <Flame className="w-3.5 h-3.5" /> Hapus Semua Sekarang
+              <Button variant="destructive" size="sm" onClick={handlePurgeAll} disabled={actionLoading} className="text-xs gap-1.5">
+                <Flame className="w-3.5 h-3.5" /> {actionLoading ? "Menghapus..." : "Ya, Hapus Semua"}
               </Button>
             </DialogFooter>
           </DialogContent>

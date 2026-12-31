@@ -1,24 +1,24 @@
 import { NextRequest, NextResponse } from "next/server"
 import prisma from "@/lib/db"
 import { requireUser, apiError } from "@/lib/auth"
+import { ACTIVE_DOCUMENT } from "@/lib/document-access"
 
 export async function GET(req: NextRequest) {
   try {
     await requireUser()
     const [totalDocuments, archivedCount, needsReviewCount, totalCategories, recentDocs, fileTypeResult] =
       await Promise.all([
-        prisma.document.count({ where: { deletedAt: null, deletionStatus: "active" } }),
-        prisma.document.count({ where: { deletedAt: null, deletionStatus: "active", status: "archived" } }),
+        prisma.document.count({ where: ACTIVE_DOCUMENT }),
+        prisma.document.count({ where: { ...ACTIVE_DOCUMENT, status: "archived" } }),
         prisma.document.count({
           where: {
-            deletedAt: null,
-            deletionStatus: "active",
+            ...ACTIVE_DOCUMENT,
             status: { in: ["needs_review", "processing"] },
           },
         }),
         prisma.category.count({ where: { active: true } }),
         prisma.document.findMany({
-          where: { deletedAt: null, deletionStatus: "active" },
+          where: ACTIVE_DOCUMENT,
           orderBy: { createdAt: "desc" },
           take: 5,
           select: {
@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
         }),
         prisma.document.groupBy({
           by: ["fileType"],
-          where: { deletedAt: null, deletionStatus: "active" },
+          where: ACTIVE_DOCUMENT,
           _count: { _all: true },
           orderBy: { fileType: "asc" },
         }),

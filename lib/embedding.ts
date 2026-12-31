@@ -1,4 +1,5 @@
 import prisma from "@/lib/db"
+import { ocrServiceUrl } from "@/lib/ocr-client"
 import {
   buildEmbeddingsEndpoint,
   EMBEDDING_SETTING_KEYS,
@@ -7,9 +8,6 @@ import {
   type EffectiveEmbeddingConfig,
   type EmbeddingProvider,
 } from "@/lib/embedding-config"
-
-const getOcrServiceUrl = () =>
-  (process.env.OCR_SERVICE_URL ?? "http://127.0.0.1:8765").replace(/\/+$/, "")
 
 export interface EmbeddingResult {
   embedding: number[]
@@ -80,7 +78,7 @@ export async function getActiveEmbeddingConfig(): Promise<EffectiveEmbeddingConf
 }
 
 export async function fetchLocalModelsStatus(): Promise<LocalModelRuntimeStatus[]> {
-  const response = await fetch(`${getOcrServiceUrl()}/embeddings/models`, {
+  const response = await fetch(`${ocrServiceUrl()}/embeddings/models`, {
     method: "GET",
     signal: AbortSignal.timeout(10_000),
   })
@@ -96,7 +94,7 @@ export async function fetchLocalModelsStatus(): Promise<LocalModelRuntimeStatus[
 }
 
 export async function startLocalModelInstall(modelId: string): Promise<LocalModelRuntimeStatus> {
-  const response = await fetch(`${getOcrServiceUrl()}/embeddings/install`, {
+  const response = await fetch(`${ocrServiceUrl()}/embeddings/install`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model: modelId }),
@@ -196,7 +194,7 @@ export async function requestOpenAICompatibleEmbedding(
 }
 
 async function requestLocalEmbedding(text: string, model: string): Promise<number[]> {
-  const ocrUrl = getOcrServiceUrl()
+  const ocrUrl = ocrServiceUrl()
   let response: Response
   try {
     response = await fetch(`${ocrUrl}/embeddings/embed`, {

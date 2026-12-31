@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
 import prisma from "@/lib/db"
 import { requireUser, apiError } from "@/lib/auth"
+import { ACTIVE_DOCUMENT } from "@/lib/document-access"
+import { ACTIVE } from "@/lib/semantic-index"
 
 export async function GET(req: NextRequest) {
   try {
@@ -15,12 +17,12 @@ export async function GET(req: NextRequest) {
         needs_review_count: number
       }[]>`
         SELECT
-          (SELECT COUNT(*)::int FROM documents WHERE "deletedAt" IS NULL AND (deletion_status = 'active' OR deletion_status IS NULL)) as total_documents,
+          (SELECT COUNT(*)::int FROM documents WHERE ${ACTIVE}) as total_documents,
           (SELECT COUNT(*)::int FROM categories WHERE active=true) as total_categories,
-          (SELECT COUNT(*)::int FROM documents WHERE "deletedAt" IS NOT NULL OR deletion_status IN ('pending_deletion', 'deleted')) as trash_count,
+          (SELECT COUNT(*)::int FROM documents WHERE NOT ${ACTIVE}) as trash_count,
           (SELECT COUNT(*)::int FROM audit_logs WHERE "createdAt">NOW()-INTERVAL '1 DAY') as recent_audit_count,
-          (SELECT COUNT(*)::int FROM documents WHERE "deletedAt" IS NULL AND (deletion_status = 'active' OR deletion_status IS NULL) AND status = 'archived') as archived_count,
-          (SELECT COUNT(*)::int FROM documents WHERE "deletedAt" IS NULL AND (deletion_status = 'active' OR deletion_status IS NULL) AND status IN ('needs_review', 'processing')) as needs_review_count
+          (SELECT COUNT(*)::int FROM documents WHERE ${ACTIVE} AND status = 'archived') as archived_count,
+          (SELECT COUNT(*)::int FROM documents WHERE ${ACTIVE} AND status IN ('needs_review', 'processing')) as needs_review_count
       `,
       prisma.category.findMany({
         where: { active: true },
@@ -29,7 +31,7 @@ export async function GET(req: NextRequest) {
         select: { id: true, name: true, code: true, description: true },
       }),
       prisma.document.findMany({
-        where: { deletedAt: null, deletionStatus: "active" },
+        where: ACTIVE_DOCUMENT,
         orderBy: { createdAt: "desc" },
         take: 5,
         select: {
@@ -60,7 +62,7 @@ export async function GET(req: NextRequest) {
       }),
       prisma.document.groupBy({
         by: ["fileType"],
-        where: { deletedAt: null, deletionStatus: "active" },
+        where: ACTIVE_DOCUMENT,
         _count: { _all: true },
         orderBy: { fileType: "asc" },
       }),

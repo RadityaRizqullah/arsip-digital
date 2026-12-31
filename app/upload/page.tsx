@@ -1,8 +1,14 @@
+import { redirect } from "next/navigation"
+import { currentUser } from "@/lib/auth"
+import { isAdminRole } from "@/lib/role-navigation"
 import { Sidebar } from "@/components/dashboard/sidebar"
 import { Header } from "@/components/dashboard/header"
 import { UploadWorkflow } from "@/components/upload/upload-workflow"
 
-export default function UploadPage() {
+export default async function UploadPage() {
+  const user = await currentUser()
+  if (!user) redirect("/login")
+
   return (
     <div className="flex min-h-screen bg-background w-full">
       <div className="hidden lg:block">
@@ -13,6 +19,7 @@ export default function UploadPage() {
         <Header
           title="Unggah Dokumen & OCR Cerdas"
           description="Alur otomatisasi: Upload → OCR → Ekstraksi AI → Review Metadata → Arsip Digital."
+          badgeText={isAdminRole(user.role) ? "Admin" : undefined}
         />
 
         <div className="mt-4 md:mt-5">

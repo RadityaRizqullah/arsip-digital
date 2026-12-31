@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import prisma from "@/lib/db"
 import { apiError, audit, requireUser } from "@/lib/auth"
+import { ACTIVE_DOCUMENT } from "@/lib/document-access"
 
 export async function GET() {
   try {
@@ -10,7 +11,7 @@ export async function GET() {
       include: { classificationCodes: { orderBy: { code: "asc" } } },
     })
     const documentCounts = await prisma.document.groupBy({
-      by: ["category"], where: { deletedAt: null }, _count: { _all: true },
+      by: ["category"], where: ACTIVE_DOCUMENT, _count: { _all: true },
     })
     // Build a lowercase map so the lookup is case-insensitive. Documents may
     // have been stored with slightly different casing than the category name.

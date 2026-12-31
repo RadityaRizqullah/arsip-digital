@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { FileText, ArrowRight, Eye, Clock, CheckCircle } from "lucide-react"
 import Link from "next/link"
+import { formatDate } from "@/lib/document-types"
 
 export interface RecentDoc {
   id: string
@@ -25,12 +26,11 @@ interface RecentDocumentsProps {
 
 function getStatusBadge(status: string) {
   switch (status) {
-    case "active":
     case "archived":
       return (
         <Badge variant="outline" className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 text-[10px] gap-1 font-medium font-mono">
           <CheckCircle className="w-2.5 h-2.5" />
-          {status === "active" ? "Aktif" : "Terarsip"}
+          Terarsip
         </Badge>
       )
     case "needs_review":
@@ -50,17 +50,10 @@ function getStatusBadge(status: string) {
     default:
       return (
         <Badge variant="outline" className="text-[10px] font-medium capitalize font-mono">
-          {status || "Aktif"}
+          {status || "-"}
         </Badge>
       )
   }
-}
-
-function formatDate(dateStr?: string) {
-  if (!dateStr) return "-"
-  const d = new Date(dateStr)
-  if (isNaN(d.getTime())) return dateStr
-  return d.toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
 }
 
 export function RecentDocuments({ docs, viewAllHref = "/documents" }: RecentDocumentsProps) {

@@ -1,8 +1,8 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { AdminSidebar } from "@/components/admin/admin-sidebar"
-import { AdminHeader } from "@/components/admin/admin-header"
+import { Sidebar } from "@/components/dashboard/sidebar"
+import { Header } from "@/components/dashboard/header"
 import {
   ShieldAlert,
   Search,
@@ -218,11 +218,11 @@ export default function DeletionRequestsPage() {
   return (
     <div className="flex min-h-screen bg-background w-full">
       <div className="hidden lg:block">
-        <AdminSidebar />
+        <Sidebar />
       </div>
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden lg:pl-64">
-        <AdminHeader title="Persetujuan Hapus Dokumen" description="Kelola permintaan penghapusan dokumen" />
+        <Header title="Persetujuan Hapus Dokumen" description="Kelola permintaan penghapusan dokumen" />
 
         <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 space-y-6">
           {/* Header Banner */}

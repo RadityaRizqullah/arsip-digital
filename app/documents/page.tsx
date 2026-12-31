@@ -1,11 +1,19 @@
+import { redirect } from "next/navigation"
+import Link from "next/link"
+import { UploadCloud, Sparkles } from "lucide-react"
+import { currentUser } from "@/lib/auth"
+import { isAdminRole } from "@/lib/role-navigation"
 import { Sidebar } from "@/components/dashboard/sidebar"
 import { Header } from "@/components/dashboard/header"
 import { DocumentsContent } from "@/components/documents/documents-content"
 import { Button } from "@/components/ui/button"
-import { UploadCloud, Sparkles } from "lucide-react"
-import Link from "next/link"
 
-export default function DocumentsPage() {
+export default async function DocumentsPage() {
+  const user = await currentUser()
+  if (!user) redirect("/login")
+
+  const isAdmin = isAdminRole(user.role)
+
   return (
     <div className="flex min-h-screen bg-background w-full">
       <div className="hidden lg:block">
@@ -16,6 +24,7 @@ export default function DocumentsPage() {
         <Header
           title="Daftar Arsip Dokumen"
           description="Akses seluruh berkas persuratan, buku register, dan dokumen kelurahan."
+          badgeText={isAdmin ? "Admin" : undefined}
           actions={
             <>
               <Button
@@ -42,7 +51,7 @@ export default function DocumentsPage() {
         />
 
         <div className="mt-4 md:mt-5">
-          <DocumentsContent />
+          <DocumentsContent isAdmin={isAdmin} />
         </div>
       </main>
     </div>
