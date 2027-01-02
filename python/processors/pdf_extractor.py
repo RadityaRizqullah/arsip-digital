@@ -76,7 +76,7 @@ def render_pdf_thumbnail(file_bytes: bytes, max_width: int = 400, quality: int =
     Renders at 150 DPI for a good quality/size tradeoff, then downscales
     to *max_width* pixels wide (preserving aspect ratio) before JPEG encoding.
     """
-    from PIL import Image  # Pillow — already in requirements.txt
+    from PIL import Image  # Pillow — already in pyproject.toml
 
     doc = fitz.open(stream=file_bytes, filetype="pdf")
     if len(doc) == 0:

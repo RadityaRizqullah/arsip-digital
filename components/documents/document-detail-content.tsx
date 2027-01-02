@@ -264,14 +264,16 @@ export function DocumentDetailContent({ document: doc }: DocumentDetailContentPr
               <AlertTriangle className="w-5 h-5" />
             </div>
             <DialogTitle>Ajukan Penghapusan Dokumen</DialogTitle>
-            <DialogDescription className="text-sm text-foreground space-y-1">
-              <p>
-                Anda akan mengajukan penghapusan untuk dokumen:
-              </p>
-              <p className="font-semibold text-primary">"{doc.title}"</p>
-              <p className="text-xs text-muted-foreground">
-                Dokumen akan disembunyikan dari arsip aktif dan diajukan kepada administrator untuk persetujuan pemusnahan permanen.
-              </p>
+            <DialogDescription asChild className="text-sm text-foreground space-y-1">
+              <div>
+                <p>
+                  Anda akan mengajukan penghapusan untuk dokumen:
+                </p>
+                <p className="font-semibold text-primary">"{doc.title}"</p>
+                <p className="text-xs text-muted-foreground">
+                  Dokumen akan disembunyikan dari arsip aktif dan diajukan kepada administrator untuk persetujuan pemusnahan permanen.
+                </p>
+              </div>
             </DialogDescription>
           </DialogHeader>
 

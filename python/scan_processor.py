@@ -15,7 +15,7 @@ Strategy
 
 Dependencies
 ------------
-    pip install opencv-python-headless numpy Pillow
+    See python/pyproject.toml (installed by npm run app)
 
 Usage (standalone)
 ------------------
@@ -136,8 +136,7 @@ def process_scan(image_bytes: bytes, enhance: bool = False) -> bytes:
         import cv2  # noqa: PLC0415
     except ImportError:
         raise RuntimeError(
-            "opencv-python-headless is not installed. "
-            "Run:  pip install opencv-python-headless numpy Pillow"
+            "OpenCV is not installed. Run: npm run app"
         )
 
     img, _ = normalize_image(image_bytes)

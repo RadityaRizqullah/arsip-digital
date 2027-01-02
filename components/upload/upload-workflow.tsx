@@ -1081,7 +1081,7 @@ export function UploadWorkflow() {
                   <p className="text-xs">{ocrError}</p>
                   <p className="text-xs text-muted-foreground">
                     Pastikan OCR service berjalan:{" "}
-                    <code className="font-mono bg-muted px-1 rounded">python python/ocr_service.py</code>
+                    <code className="font-mono bg-muted px-1 rounded">npm run app</code>
                   </p>
                   <div className="flex items-center gap-2 pt-1">
                     <Button
@@ -1630,13 +1630,13 @@ export function UploadWorkflow() {
               <RotateCcw className="w-3.5 h-3.5" />
               Upload Dokumen Baru
             </Button>
-            <Link href="/search">
-              <Button className="rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-bold gap-1.5 w-full sm:w-auto">
+            <Button asChild className="rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-bold gap-1.5 w-full sm:w-auto">
+              <Link href="/search">
                 <Sparkles className="w-3.5 h-3.5" />
                 Cari via Semantic Search
                 <ArrowRight className="w-3.5 h-3.5" />
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </div>
         </Card>
       )}

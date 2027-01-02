@@ -1,12 +1,16 @@
 {
-  "name": "my-v0-project",
+  "name": "arsip-digital",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "pnpm@8.7.4",
+  "engines": {
+    "node": ">=20.12"
+  },
   "scripts": {
+    "app": "node scripts/start.mjs",
     "postinstall": "prisma generate",
     "build": "next build",
     "dev": "next dev",
-    "lint": "eslint .",
     "start": "next start",
     "test": "node --test --test-concurrency=1 \"tests/*.test.mjs\"",
     "db:migrate": "prisma migrate deploy",

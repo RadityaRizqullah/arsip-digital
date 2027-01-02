@@ -1,7 +1,7 @@
 import assert from "node:assert"
-import "../tests/register-ts-alias.mjs"
+import "./register-ts-alias.mjs"
 
-const { parseLLMResponse } = await import("./llm.ts")
+const { parseLLMResponse } = await import("../lib/llm.ts")
 
 // 1. Test standard non-streaming JSON response
 const standardJson = JSON.stringify({

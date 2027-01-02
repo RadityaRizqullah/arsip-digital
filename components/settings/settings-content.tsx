@@ -4,13 +4,17 @@ import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { useTheme } from "@/components/theme-provider"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useToast } from "@/hooks/use-toast"
 import { Moon, Sun, Bell, Monitor, CheckCircle2 } from "lucide-react"
 
 export function SettingsContent() {
   const { theme, setTheme } = useTheme()
   const { toast } = useToast()
+  // The server cannot read the stored theme, so show it only after hydration.
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+  const isDark = mounted && theme === "dark"
   const [notifyVerify, setNotifyVerify] = useState(true)
   const [notifyOcr, setNotifyOcr] = useState(true)
   const [notifyDeletion, setNotifyDeletion] = useState(true)
@@ -40,7 +44,7 @@ export function SettingsContent() {
           <div className="flex items-center justify-between py-2 border-b border-border/60">
             <div>
               <p className="font-medium text-xs text-foreground flex items-center gap-1.5">
-                {theme === "dark" ? <Moon className="w-3.5 h-3.5 text-primary" /> : <Sun className="w-3.5 h-3.5 text-primary" />}
+                {isDark ? <Moon className="w-3.5 h-3.5 text-primary" /> : <Sun className="w-3.5 h-3.5 text-primary" />}
                 Mode Gelap (Dark Mode)
               </p>
               <p className="text-[11px] text-muted-foreground">
@@ -48,7 +52,7 @@ export function SettingsContent() {
               </p>
             </div>
             <Switch
-              checked={theme === "dark"}
+              checked={isDark}
               onCheckedChange={(checked) => setTheme(checked ? "dark" : "light")}
             />
           </div>

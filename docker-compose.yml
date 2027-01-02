@@ -1,0 +1,22 @@
+# Local PostgreSQL + pgvector, started automatically by `npm run app`.
+# Port 5433 avoids a clash with a PostgreSQL already installed on 5432.
+name: arsip-digital
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: arsip_digital
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # -h: the temporary init server only listens on the socket, so this waits for the real one.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d arsip_digital"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+volumes:
+  db-data:

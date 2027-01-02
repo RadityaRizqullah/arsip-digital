@@ -626,7 +626,7 @@ export function EmbeddingSettingsCard() {
                     <div>
                       <p className="font-semibold">Layanan Python Lokal Tidak Terhubung</p>
                       <p className="text-[11px] opacity-90 mt-0.5">
-                        Jalankan <code className="font-mono">python python/ocr_service.py</code> untuk mengelola dan menjalankan model lokal.
+                        Jalankan <code className="font-mono">npm run app</code> untuk mengelola dan menjalankan model lokal.
                       </p>
                     </div>
                   </div>

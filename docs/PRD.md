@@ -605,7 +605,7 @@ key (unique), value (JSON)
 **Optional Services:**
 - QR Code Generation API (for mobile scan feature; currently using external API, consider self-hosted library)
 
-**Python Dependencies:** See `python/requirements.txt`
+**Python Dependencies:** See `python/pyproject.toml`
 - PaddleOCR, PaddlePaddle, PyMuPDF, python-docx, openpyxl, Pillow, OpenCV, Flask
 
 ---

@@ -27,8 +27,12 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# python
+.venv/
+__pycache__/
+# old pip environment, replaced by python/.venv
+.venv-ocr/
 
-.venv-ocr
 /uploads/
 
 # Storage directories — keep structure but ignore file contents
@@ -41,4 +45,3 @@ next-env.d.ts
 /storage/models/**
 !/storage/models/.gitkeep
 
-python/__pycache__/

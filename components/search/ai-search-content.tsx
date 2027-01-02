@@ -390,12 +390,12 @@ export function AiSearchContent() {
               <p className="text-xs text-muted-foreground">
                 Coba gunakan kata kunci berbeda, atau unggah berkas baru ke sistem.
               </p>
-              <Link href="/upload">
-                <Button className="rounded-md text-xs font-medium gap-1.5 mt-2 h-8">
+              <Button asChild className="self-center rounded-md text-xs font-medium gap-1.5 mt-2 h-8">
+                <Link href="/upload">
                   Unggah Dokumen
                   <ArrowRight className="w-3.5 h-3.5" />
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </Card>
           )}
 

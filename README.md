@@ -1,196 +1,143 @@
-# (USE LOCAL LLM AND EMBEDDING MODEL FOR FULL PRIVACY)
-
 # Arsip Digital
 
-Document management system with OCR, semantic search, AI field suggestions, and document scanning. Built with Next.js 16 + PostgreSQL + a Python OCR microservice (PaddleOCR).
+Document archive with OCR, semantic search, AI field suggestions and phone scanning.
+Built with Next.js 16, PostgreSQL (pgvector) and a Python OCR service (PaddleOCR).
 
----
+> **Privacy:** for full privacy, use a local LLM and the local embedding model. Otherwise document text is sent to the AI provider you configure.
 
-## Prerequisites
+## Quick start
 
-Install these before running setup:
+### 1. Install these once
 
-| Tool | Version | Notes |
+| Tool | Windows | macOS / Linux |
 |---|---|---|
-| [Git](https://git-scm.com/) | any | Clone the repository |
-| [Python](https://python.org/downloads) | **3.12** | Must be available on PATH |
-| [Node.js](https://nodejs.org) | 18+ | Includes npm |
-| [PostgreSQL](https://www.postgresql.org/download/) | 14+ | Requires the **pgvector** extension |
-| NVIDIA GPU + CUDA | optional | PaddleOCR runs on CPU if unavailable |
+| [Git](https://git-scm.com/downloads) | `winget install --id=Git.Git -e` | see link |
+| [Node.js](https://nodejs.org) 20.12 or newer (LTS recommended) | `winget install --id=OpenJS.NodeJS.LTS -e` | see link |
+| [uv](https://docs.astral.sh/uv/getting-started/installation/) | `winget install --id=astral-sh.uv -e` | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | `winget install --id=Docker.DockerDesktop -e` | see link |
 
-> **pgvector setup**
->
-> Before enabling the pgvector extension in PostgreSQL, follow the official installation instructions:
->
-> **[pgvector – Official GitHub Repository](https://github.com/pgvector/pgvector)**
->
-> Once pgvector is successfully installed and available in your PostgreSQL instance, execute the following SQL command in `psql`:
->
-> ```sql
-> CREATE EXTENSION IF NOT EXISTS vector;
-> ```
+You do **not** need to install Python (uv does it), pnpm or PostgreSQL. Already have PostgreSQL? You can [use it instead of Docker](#use-your-own-postgresql).
 
-`pnpm` is **automatically installed** by the setup process if it is missing.
+Open a **new** terminal after installing, and open Docker Desktop so that it is running.
 
----
+### 2. Download the project
 
-
-## Quick Start (Windows)
-
-```bat
+```sh
 git clone https://github.com/RadityaRizqullah/arsip-digital.git
 cd arsip-digital
-.\setup.bat
 ```
 
-That's it. `setup.bat` will:
+### 3. Start it
 
-1. Check Python 3.12 and Node.js are present
-2. Auto-install `pnpm` if missing
-3. Copy `.env.example` → `.env` (skipped if `.env` already exists)
-4. Install Node.js dependencies (`pnpm install`)
-5. Run Prisma migrations and seed initial test accounts (`admin` and `asn`)
-6. Create Python venv at `.venv-ocr/`
-7. Install all Python dependencies (see below)
-8. Detect NVIDIA GPU → install `paddlepaddle-gpu` or fall back to CPU `paddlepaddle`
-9. Open two terminal windows: **OCR Backend** and **Next.js Frontend**
+- **Windows:** double-click `start.bat`
+- **Any system:** run
 
-On re-run, existing installs are skipped — only missing pieces are added.
+  ```sh
+  npm run app
+  ```
 
----
+The first start downloads several gigabytes and can take a while. Later starts skip what is already installed.
 
-## Environment Variables
+When the terminal shows `Ready`, open **http://localhost:3000** and sign in:
 
-After first run, open `.env` and configure:
-
-### Required
-
-| Variable | Description | Example |
+| Role | Username | Password |
 |---|---|---|
-| `DATABASE_URL` | PostgreSQL connection string | `postgresql://postgres:password@localhost:5432/arsip_digital` |
-| `AI_API_KEY` | LLM provider API key (or set it in Settings → AI Suggest) | `sk-or-v1-...` |
-| `OPENROUTER_API_KEY` | OpenRouter key for embeddings | `sk-or-v1-...` |
+| Admin | `admin` | `admin123` |
+| Staff (ASN) | `asn` | `asn123` |
 
-### Optional (defaults work locally)
+Change these passwords before anyone else can reach the app.
 
-| Variable | Default | Description |
-|---|---|---|
-| `AI_API_BASE_URL` | `https://openrouter.ai/api/v1` | OpenAI-compatible chat API base (overridden by Settings → AI Suggest) |
-| `AI_LLM_MODEL` | `nvidia/nemotron-3-ultra-550b-a55b:free` | Chat model ID (overridden by Settings → AI Suggest) |
-| `OPENROUTER_EMBEDDING_MODEL` | `nvidia/nemotron-3-embed-1b:free` | Embedding model for semantic search |
-| `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | App public URL |
-| `OCR_SERVICE_URL` | `http://127.0.0.1:8765` | Internal URL Next.js uses to reach OCR service |
-| `NEXT_PUBLIC_OCR_CAPTURE_HOST` | `http://localhost:8765` | URL phone browser uses for camera scan (set to LAN IP for mobile scanning) |
-| `OCR_SERVICE_PORT` | `8765` | OCR service port |
-| `OCR_SERVICE_HOST` | `0.0.0.0` | OCR service bind address |
-| `OCR_LANG` | `id` | PaddleOCR language (`id` = Indonesian) |
-| `OCR_MAX_PAGES` | `10` | Max PDF pages OCR'd per request |
-| `ENFORCE_HTTPS_IN_APP` | `false` | Only enable when no upstream HTTPS proxy |
+**To stop:** press `Ctrl+C`. **To start again:** repeat step 3. **To update:** run `git pull`, then repeat step 3.
 
-### Mobile scanning over LAN
+## What the start command does
 
-To scan documents from a phone on the same Wi-Fi:
+`start.bat` and `npm run app` both run [`scripts/start.mjs`](scripts/start.mjs), which:
 
-1. Find your PC's LAN IP: run `ipconfig`, look for IPv4 Address
-2. Set in `.env`:
-   ```env
-   NEXT_PUBLIC_OCR_CAPTURE_HOST=http://192.168.1.X:8765
-   ```
-3. Allow port `8765` through Windows Firewall if prompted
+1. creates `.env` from `.env.example` if you have none
+2. installs the frontend packages (pnpm) and Python packages (uv, into `python/.venv`)
+3. starts the PostgreSQL container if you use the default database
+4. applies database migrations, and creates the two accounts above if there are no users yet
+5. runs the frontend and the OCR service together in one terminal
 
----
-
-## Database Setup & Initial Accounts (Admin & ASN)
-
-When setting up a fresh clone, the database tables (`users`, `documents`, `sessions`, etc.) must be created before seeding test users.
-
-### Automatic (Recommended)
-
-After setting your `DATABASE_URL` in `.env`, simply re-run:
-```bat
-.\setup.bat
-```
-`setup.bat` will automatically apply the initial migrations (or push schema if needed), create all tables, and seed the default `admin` and `asn` test accounts.
-
-### Manual Setup
-
-If you prefer running terminal commands manually after configuring `.env`:
-
-**Single command:**
-```bat
-pnpm db:setup
-```
-
-**Or step-by-step:**
-```bat
-# 1. Create tables in PostgreSQL
-pnpm prisma migrate deploy
-
-# (Alternative if migrate is desynced: pnpm prisma db push)
-
-# 2. Seed initial admin and asn accounts
-pnpm prisma db seed
-```
-
-### Default Test Credentials
-
-| Role | Username / Identifier | Password | Access / Landing URL |
-|---|---|---|---|
-| **Admin** | `admin` | `admin123` | Full admin management (`/admin`) |
-| **ASN** | `asn` | `asn123` | Staff document operations (`/`) |
-
-> Note: To override default seed passwords, set `SEED_ADMIN_PASSWORD` and/or `SEED_ASN_PASSWORD` in `.env` before running the seed command.
-
----
-
-## Python Dependencies
-
-Installed automatically by `setup.bat` into `.venv-ocr/`:
-
-| Package | Purpose |
+| Service | Address |
 |---|---|
-| `PyMuPDF` | PDF text extraction + rendering |
-| `python-docx` | DOCX text extraction |
-| `openpyxl` | XLSX text extraction |
-| `opencv-python-headless` | Document edge detection + perspective warp |
-| `numpy` | Image array processing |
-| `Pillow` | Image I/O |
-| `paddleocr==3.7.0` | OCR engine |
-| `paddlepaddle-gpu==3.0.0` | GPU inference (NVIDIA) |
-| `paddlepaddle==3.0.0` | CPU inference fallback |
+| App | http://localhost:3000 |
+| OCR service | http://localhost:8765 |
+| PostgreSQL (Docker) | `localhost:5433` |
 
----
+The database container keeps running after you stop the app. Stop it with `docker compose stop`; your data is kept.
 
-## Manual Start (after setup)
+## Configuration
 
-If you want to start servers manually without re-running full setup:
+Settings live in `.env`. Restart the app after changing it. Every option is explained in [`.env.example`](.env.example); these are the ones you are most likely to need.
 
-**OCR backend:**
-```bat
-.venv-ocr\Scripts\python.exe python\ocr_service.py
+### AI features
+
+The app runs without API keys, but AI suggestions and online semantic search need them. Get a key from [OpenRouter](https://openrouter.ai/keys) and set:
+
+```env
+AI_API_KEY="sk-or-v1-..."
+OPENROUTER_API_KEY="sk-or-v1-..."
 ```
 
-**Next.js frontend:**
-```bat
-pnpm dev
+An admin can also choose the AI provider, or install a local embedding model, on the app's admin settings page.
+
+### Use your own PostgreSQL
+
+You need PostgreSQL 14+ with the [pgvector](https://github.com/pgvector/pgvector#installation) extension installed. Create `.env` by copying `.env.example`, then set your connection before starting:
+
+```env
+DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/arsip_digital"
 ```
 
----
+Docker is then not needed.
 
-## Ports
+### CPU or GPU for OCR
 
-| Service | URL |
+An NVIDIA GPU is used automatically when one is found. If the GPU version fails, or its download is too slow, set `OCR_DEVICE="cpu"` in `.env` and start again.
+
+### Scan with a phone
+
+The phone and computer must be on the same Wi-Fi. Find your computer's IP address (`ipconfig` on Windows, `ip addr` on Linux, `ipconfig getifaddr en0` on macOS) and set:
+
+```env
+NEXT_PUBLIC_OCR_CAPTURE_HOST="http://192.168.1.10:8765"
+```
+
+Allow port `8765` through the firewall if asked.
+
+## Troubleshooting
+
+| Problem | Fix |
 |---|---|
-| Next.js frontend | http://localhost:3000 |
-| Python OCR service | http://127.0.0.1:8765 |
-| PostgreSQL | localhost:5432 |
+| `uv is not installed` right after installing it | Open a new terminal, or sign out and in again |
+| The database container could not be started | Open Docker Desktop, wait until it is running, and try again |
+| `PostgreSQL is not reachable` | Start your PostgreSQL server, or correct `DATABASE_URL` |
+| `port 8765 is already in use` | The app is already running; close the other window |
+| `Module not found` errors on Windows | The folder path is too long. Move the project somewhere short, such as `C:\projects\arsip-digital`, delete `node_modules`, and start again |
+| The first OCR is slow | PaddleOCR downloads its models the first time it is used |
+| OCR fails with a missing `libGL.so.1` on Linux | `sudo apt install libgl1 libglib2.0-0` |
 
----
+## Development
 
-## Tech Stack
+```text
+app/          pages and API routes (Next.js)
+components/   UI components
+lib/          server and shared code
+prisma/       database schema, migrations and seed
+python/       OCR, scanning and local embedding service
+scripts/      start script
+storage/      uploaded files and local models (not in Git)
+tests/        frontend and API tests
+docs/         requirements, security notes and decisions
+```
 
-- **Frontend**: Next.js 16 (App Router), React 19, Tailwind CSS 4, shadcn/ui
-- **Backend**: Next.js API routes, Prisma ORM, PostgreSQL + pgvector
-- **OCR**: Python `http.server` microservice, PaddleOCR 3.7.0
-- **AI**: OpenAI-compatible API (OpenRouter default)
-- **Package manager**: pnpm
+| Task | Command |
+|---|---|
+| Run only the frontend | `npx pnpm@8.7.4 dev` |
+| Run only the OCR service | `uv run --project python --no-sync python/ocr_service.py` |
+| Run the tests | `npx pnpm@8.7.4 test` |
+| Add a Python package | `uv add --project python --no-sync <package>` |
+| Production build | `npx pnpm@8.7.4 build` |
+
+Some tests use the database in `.env`, so do not run them against important data. Terms used in the code are defined in [`GLOSSARY.md`](GLOSSARY.md).

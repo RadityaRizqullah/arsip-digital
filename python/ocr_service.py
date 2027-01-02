@@ -22,7 +22,7 @@ Supported file types:
   PNG / JPG       → PaddleOCR directly
 
 Usage:
-  python python/ocr_service.py [--port 8765]
+  uv run --project python python/ocr_service.py [--port 8765]
 
 Environment variables:
   OCR_SERVICE_PORT  default 8765
@@ -77,7 +77,7 @@ def _generate_image_thumbnail(file_bytes: bytes, max_width: int = 400) -> bytes:
     Resize an image (PNG/JPG/WEBP) to a JPEG thumbnail.
     Returns JPEG bytes.
     """
-    from PIL import Image  # Pillow — already in requirements.txt
+    from PIL import Image  # Pillow — already in pyproject.toml
     img = Image.open(io.BytesIO(file_bytes)).convert("RGB")
     if img.width > max_width:
         ratio = max_width / img.width

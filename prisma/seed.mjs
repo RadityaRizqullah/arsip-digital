@@ -66,6 +66,8 @@ export async function seedUsers(client = prisma) {
 }
 
 async function main() {
+  // Used on every app start, so default accounts never come back once real users exist.
+  if (process.argv.includes("--if-empty") && (await prisma.user.count()) > 0) return
   const users = await seedUsers(prisma)
   console.log("Database seeded successfully:")
   for (const u of users) {

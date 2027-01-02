@@ -4,7 +4,6 @@ import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { ChevronLeft, ChevronRight, Video } from "lucide-react"
-import { useState } from "react"
 
 const events = [
   { id: 1, title: "Team Standup", time: "09:00 AM", duration: "30 min", type: "meeting", color: "bg-blue-500" },
@@ -24,7 +23,6 @@ const daysInMonth = Array.from({ length: 30 }, (_, i) => i + 1)
 const weekDays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
 export function CalendarContent() {
-  const [currentDate] = useState(new Date())
   const today = 17
 
   return (

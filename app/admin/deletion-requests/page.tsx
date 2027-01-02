@@ -446,18 +446,20 @@ export default function DeletionRequestsPage() {
               <AlertTriangle className="w-5 h-5" />
             </div>
             <DialogTitle className="text-destructive">Persetujuan Penghapusan Permanen</DialogTitle>
-            <DialogDescription className="space-y-2 pt-2 text-sm text-foreground">
-              <p>
-                Anda akan menyetujui pemusnahan dokumen:
-              </p>
-              <div className="p-3 bg-muted rounded-md text-xs font-mono space-y-1">
-                <div><strong>Judul:</strong> {approveTarget?.document?.title}</div>
-                <div><strong>Nomor:</strong> {approveTarget?.document?.documentNumber || "-"}</div>
-                <div><strong>Alasan:</strong> {approveTarget?.reason}</div>
+            <DialogDescription asChild className="space-y-2 pt-2 text-sm text-foreground">
+              <div>
+                <p>
+                  Anda akan menyetujui pemusnahan dokumen:
+                </p>
+                <div className="p-3 bg-muted rounded-md text-xs font-mono space-y-1">
+                  <div><strong>Judul:</strong> {approveTarget?.document?.title}</div>
+                  <div><strong>Nomor:</strong> {approveTarget?.document?.documentNumber || "-"}</div>
+                  <div><strong>Alasan:</strong> {approveTarget?.reason}</div>
+                </div>
+                <p className="text-destructive font-medium">
+                  Peringatan: Seluruh folder dan file fisik di <code>storage/documents/{approveTarget?.document?.id}/</code> akan dihapus permanen dari disk. Tindakan ini tidak dapat dibatalkan.
+                </p>
               </div>
-              <p className="text-destructive font-medium">
-                Peringatan: Seluruh folder dan file fisik di <code>storage/documents/{approveTarget?.document?.id}/</code> akan dihapus permanen dari disk. Tindakan ini tidak dapat dibatalkan.
-              </p>
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2 sm:gap-0">
@@ -487,10 +489,8 @@ export default function DeletionRequestsPage() {
               <RotateCcw className="w-5 h-5" />
             </div>
             <DialogTitle>Tolak Penghapusan & Pulihkan Dokumen</DialogTitle>
-            <DialogDescription className="space-y-2 pt-2 text-sm">
-              <p>
-                Permintaan penghapusan dokumen "{rejectTarget?.document?.title}" akan ditolak. Dokumen akan dipulihkan ke status aktif dan dapat diakses kembali oleh pengguna.
-              </p>
+            <DialogDescription className="pt-2 text-sm">
+              Permintaan penghapusan dokumen "{rejectTarget?.document?.title}" akan ditolak. Dokumen akan dipulihkan ke status aktif dan dapat diakses kembali oleh pengguna.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2 py-2">

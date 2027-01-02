@@ -9,8 +9,7 @@ PaddleOCR is loaded lazily on first use to avoid startup overhead when not neede
 Set OCR_LANG in environment to change language (default: "id" Indonesian + "en").
 
 Install before use:
-    pip install paddlepaddle-gpu  # or paddlepaddle for CPU
-    pip install paddleocr==3.7.0
+    uv sync --project python --extra cpu   (or --extra gpu)
 """
 
 import io
@@ -35,9 +34,7 @@ def _get_ocr():
         except ImportError:
             raise RuntimeError(
                 "PaddleOCR is not installed. "
-                "Please activate your venv and run:\n"
-                "  pip install paddlepaddle-gpu  # or paddlepaddle for CPU\n"
-                "  pip install paddleocr==3.7.0"
+                "Run: npm run app"
             )
         except Exception as e:
             raise RuntimeError(f"Failed to initialise PaddleOCR: {e}") from e
